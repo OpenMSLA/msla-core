@@ -52,7 +52,10 @@ impl PrinterState {
     pub fn is_busy(&self) -> bool {
         matches!(
             self,
-            PrinterState::Printing(_) | PrinterState::Paused(_) | PrinterState::Busy
+            PrinterState::Printing(_)
+                | PrinterState::Paused(_)
+                | PrinterState::Busy
+                | PrinterState::Pausing(_)
         )
     }
 }
