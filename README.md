@@ -4,7 +4,7 @@
 
 <h1 align="center">DIY MSLA 3D Printer Core Code</h1>
 
-<img src="https://img.shields.io/endpoint?url=https://ghloc.vercel.app/api/Andcool-Systems/msla-core/badge?filter=.rs$"/>
+<img src="https://img.shields.io/endpoint?url=https://ghloc.dev/api/Andcool-Systems/msla-core/badge?filter=.rs$"/>
 
 ---
 <table align="center">
