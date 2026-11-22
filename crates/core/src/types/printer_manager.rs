@@ -40,7 +40,7 @@ impl PrinterState {
             Self::Idle => "idle",
             Self::Printing(_) => "printing",
             Self::Paused(_) => "paused",
-            Self::Pausing(_) => "pausing...",
+            Self::Pausing(_) => "pausing",
             Self::Error(_) => "error",
             Self::Busy => "busy",
             Self::Aborted => "aborted",

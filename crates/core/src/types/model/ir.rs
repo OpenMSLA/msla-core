@@ -1,6 +1,5 @@
-use std::{borrow::Cow, ffi::OsStr, fmt, path::PathBuf, time::Duration};
-
 use crate::types::peripheral::StepperPositioning;
+use std::{borrow::Cow, ffi::OsStr, fmt, path::PathBuf, time::Duration};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum PrintingIR {

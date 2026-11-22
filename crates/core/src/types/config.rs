@@ -37,8 +37,10 @@ pub struct GlobalConfig {
 
 #[derive(Deserialize, Debug)]
 pub struct PeripheralConfig {
+    /// Uart device path
     pub uart: String,
 
+    /// Uart baud rate
     pub baud_rate: u32,
 }
 
@@ -68,8 +70,10 @@ pub struct Physical {
 
 #[derive(Deserialize, Debug)]
 pub struct ControlDisplay {
+    /// Uart device path
     pub uart: String,
 
+    /// Uart baud rate
     pub baud_rate: u32,
 }
 

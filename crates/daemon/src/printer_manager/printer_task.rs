@@ -140,7 +140,6 @@ impl PrinterTask {
 
                         return;
                     }
-
                 }
 
                 _ = &mut abort_oneshot => {
@@ -228,6 +227,7 @@ impl PrinterTask {
                     .await
                     .map_err(|e| PrintingError::new(format!("Cannot set stepper current: {e}")))?;
             },
+
             PrintingIR::ForceErr(e) => {
                 debug!("Called force error: {e}");
                 return Err(PrintingError::new(e));
@@ -342,12 +342,21 @@ impl PrinterTask {
 
     /// Return stepper to a latest pos
     async fn resume_peripherals(&mut self) -> Result<()> {
+        let config = config::get_config().await;
+        let target_return_pos = self.pause_position_context + self.z_level_offset;
+
+        // Rapid return to a pause point 20 mm away
         self.peripheral_controller
             .move_z_to(
-                self.pause_position_context + self.z_level_offset,
-                50.0,
+                (target_return_pos + 20.0).min(config.physical.machine_height as f64),
+                200.0,
                 StepperPositioning::Absolute,
             )
+            .await?;
+
+        // Slowly approach the exact pausing point
+        self.peripheral_controller
+            .move_z_to(target_return_pos, 40f64, StepperPositioning::Absolute)
             .await
     }
 }

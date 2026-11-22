@@ -73,7 +73,7 @@ pub async fn show_status(api_client: &ApiService, watch: bool, period: u64) -> R
         }
 
         match status.state.as_str() {
-            "printing" | "paused" => {
+            "printing" | "paused" | "pausing" => {
                 let current_status = status
                     .current_status
                     .as_ref()
