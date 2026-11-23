@@ -90,7 +90,10 @@ impl PrinterManager {
                         }
 
                         PrinterCommand::Resume => {
-                            self.send_to_print_task(PrinterTaskCommand::Resume).await
+                            self.send_to_print_task(PrinterTaskCommand::Resume).await;
+                            if let PrinterState::Paused(st) = &self.state {
+                                self.set_and_send_status(PrinterState::Resuming(st.clone()));
+                            }
                         }
 
                         PrinterCommand::Home if !self.state.is_busy() => {
@@ -198,8 +201,9 @@ impl PrinterManager {
         if let Some(tx) = &self.print_task_command_transmitter {
             let _ = tx.send(task).await.map_err(|e| {
                 error!("Cannot send to a print task: {e}");
-                self.state =
-                    PrinterState::Error(PrintingError::new("Cannot send to a print task: {e}"))
+                self.state = PrinterState::Error(PrintingError::new(format!(
+                    "Cannot send to a print task: {e}"
+                )))
             });
         }
     }

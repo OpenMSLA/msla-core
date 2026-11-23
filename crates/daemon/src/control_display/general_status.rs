@@ -34,7 +34,10 @@ pub fn build_general_status_response(
 
     match &st {
         PrinterState::Idle => p.write_u8(0),
-        PrinterState::Printing(s) | PrinterState::Paused(s) | PrinterState::Pausing(s) => {
+        PrinterState::Printing(s)
+        | PrinterState::Paused(s)
+        | PrinterState::Pausing(s)
+        | PrinterState::Resuming(s) => {
             let current_ir = s.model.ir.get(s.current_ir_index);
             let est = current_ir
                 .map(|ir| ir.estimated_remaining)
@@ -48,6 +51,7 @@ pub fn build_general_status_response(
                 PrinterState::Printing(_) => p.write_u8(1),
                 PrinterState::Paused(_) => p.write_u8(2),
                 PrinterState::Pausing(_) => p.write_u8(7),
+                PrinterState::Resuming(_) => p.write_u8(8),
                 _ => unreachable!(),
             }
 

@@ -21,6 +21,7 @@ pub enum PrinterState {
     Printing(PrintingTaskMeta),
     Paused(PrintingTaskMeta),
     Pausing(PrintingTaskMeta),
+    Resuming(PrintingTaskMeta),
     Error(PrintingError),
     Busy,
     Aborted,
@@ -41,6 +42,7 @@ impl PrinterState {
             Self::Printing(_) => "printing",
             Self::Paused(_) => "paused",
             Self::Pausing(_) => "pausing",
+            Self::Resuming(_) => "resuming",
             Self::Error(_) => "error",
             Self::Busy => "busy",
             Self::Aborted => "aborted",
@@ -56,6 +58,7 @@ impl PrinterState {
                 | PrinterState::Paused(_)
                 | PrinterState::Busy
                 | PrinterState::Pausing(_)
+                | PrinterState::Resuming(_)
         )
     }
 }
