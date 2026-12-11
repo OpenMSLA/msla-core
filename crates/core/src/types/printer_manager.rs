@@ -1,6 +1,6 @@
 use crate::types::model::Model;
 use core::fmt;
-use std::{error::Error, sync::Arc, time::Instant};
+use std::{error::Error, sync::Arc, time::{Duration, Instant}};
 
 /// Command for controlling printer manager
 pub enum PrinterCommand {
@@ -26,7 +26,7 @@ pub enum PrinterState {
     Busy,
     Aborted,
     Finished {
-        total_elapsed: Instant,
+        total_elapsed: Duration,
     },
 }
 

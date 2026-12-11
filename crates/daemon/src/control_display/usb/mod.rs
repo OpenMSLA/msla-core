@@ -1,0 +1,105 @@
+use crate::{
+    control_display::{
+        response_builder::{CommandContext, DisplayUartResponse},
+        usb::utils::{list_dir, load_fs_model},
+    },
+    uart::packet::UARTPacket,
+};
+use anyhow::{Result, anyhow};
+use msla_core::types::printer_manager::PrinterCommand;
+use tracing::error;
+
+pub mod model_info;
+pub mod utils;
+
+/// List all contained dirs and available print files
+/// In other words - `ls`
+pub struct ListDirContentsResponse {
+    packet: UARTPacket,
+}
+
+impl DisplayUartResponse for ListDirContentsResponse {
+    fn build(mut context: CommandContext) -> Result<Self>
+    where
+        Self: std::marker::Sized,
+    {
+        let entry_id = context
+            .packet
+            .read_u16()
+            .ok_or(anyhow!("can't parse entry id"))?;
+        let page = context
+            .packet
+            .read_u16()
+            .ok_or(anyhow!("can't parse page"))?;
+        let take = context
+            .packet
+            .read_u16()
+            .ok_or(anyhow!("can't parse take"))?;
+
+        let mut p = UARTPacket::new_empty(context.get_response_packet_id());
+
+        match context.tokio_rt.block_on(list_dir(entry_id, page, take)) {
+            Ok(l) => p.extend(l),
+            Err(e) => {
+                error!("Error during usb listing: {e}");
+                p.write_u16(0); // Entries len
+                p.write_u16(0); // Total len
+            },
+        }
+
+        Ok(Self { packet: p })
+    }
+
+    fn send(self: Box<Self>) -> Option<UARTPacket> {
+        Some(self.packet)
+    }
+}
+
+/// Start printing from usb flash disk
+pub struct StartUsbPrintHandler {
+    packet: UARTPacket,
+}
+
+impl DisplayUartResponse for StartUsbPrintHandler {
+    fn build(mut context: CommandContext) -> Result<Self>
+    where
+        Self: std::marker::Sized,
+    {
+        let mut p = UARTPacket::new_empty(context.get_response_packet_id());
+
+        if context.state.borrow().is_busy() {
+            p.write_u8(1);
+            p.write_string("Cannot start print: Printer is busy");
+            return Ok(Self { packet: p });
+        }
+
+        let mut f = async || -> Result<()> {
+            let file_id = context.packet.read_u16().ok_or(anyhow!("can't parse"))?;
+            let model = load_fs_model(file_id).await?;
+
+            context
+                .sender
+                .send(PrinterCommand::StartPrint(model))
+                .await?;
+
+            Ok(())
+        };
+
+        match context.tokio_rt.block_on(f()) {
+            Ok(_) => p.write_u8(0), // Success
+            Err(e) => {
+                p.write_u8(1); // Error
+
+                let e_str = e.to_string();
+                error!("Cannot start print: {}", e_str);
+                p.write_string(e_str);
+            },
+        }
+
+        Ok(Self { packet: p })
+    }
+
+    fn send(self: Box<Self>) -> Option<UARTPacket> {
+        Some(self.packet)
+    }
+}

@@ -39,6 +39,9 @@ pub struct PrinterTask {
 
     /// Latest z position, before pausing (no z offset!)
     pause_position_context: f64,
+
+    /// Duration of current paused print
+    current_pause_duration: Option<Instant>,
 }
 
 impl PrinterTask {
@@ -67,6 +70,7 @@ impl PrinterTask {
             current_ir_elapsed: Instant::now(),
             total_elapsed: Instant::now(),
             z_level_offset: z_offset,
+            current_pause_duration: None,
         })
     }
 
@@ -79,12 +83,10 @@ impl PrinterTask {
         self.state = PrinterState::Printing(self.build_task_meta());
 
         for i in 0..self.printing_model.ir.len() {
-            self.current_ir_index = i;
-            self.current_ir_elapsed = Instant::now();
-
             match command_receiver.try_recv() {
                 Ok(PrinterTaskCommand::Pause) => {
                     self.state = PrinterState::Paused(self.build_task_meta());
+                    self.current_pause_duration = Some(Instant::now());
 
                     if let Err(e) = self.abort_peripherals(true).await {
                         self.set_error_state(anyhow!("Cannot pause printer: {e}"));
@@ -108,6 +110,15 @@ impl PrinterTask {
                                 self.emergency_stop().await;
                                 return;
                             }
+
+                            if let Some(pd) = self.current_pause_duration {
+                                let active_elapsed = self.total_elapsed.elapsed()
+                                    .checked_sub(pd.elapsed())
+                                    .unwrap_or_default();
+
+                                self.total_elapsed = Instant::now() - active_elapsed;
+                                self.current_pause_duration = None;
+                            }
                         }
 
                         _ = &mut abort_oneshot => {
@@ -128,6 +139,8 @@ impl PrinterTask {
                 _ => {},
             }
 
+            self.current_ir_index = i;
+            self.current_ir_elapsed = Instant::now();
             let command = self.printing_model.ir[i].clone();
             self.state = PrinterState::Printing(self.build_task_meta());
             self.send_current_status();
@@ -150,7 +163,7 @@ impl PrinterTask {
         }
 
         self.state = PrinterState::Finished {
-            total_elapsed: self.total_elapsed,
+            total_elapsed: self.total_elapsed.elapsed(),
         };
         self.send_current_status();
     }

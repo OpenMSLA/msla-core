@@ -3,9 +3,10 @@ pub mod uart_client;
 use anyhow::{Result, anyhow};
 use serialport::SerialPort;
 use std::{
-    io::{self, Error}, thread, time::{Duration, Instant},
+    io::{self, Error},
+    thread,
+    time::{Duration, Instant},
 };
-use tracing::debug;
 
 use crate::uart::packet::UARTPacket;
 
@@ -90,13 +91,16 @@ impl Uart {
             match serial.read(&mut temp) {
                 Ok(n) => {
                     self._buffer.extend_from_slice(&temp[..n]);
-                    debug!("Received packet: {:?}", self._buffer);
+                    //debug!("Received packet: {:?}", self._buffer);
                 },
                 Err(ref e) if e.kind() == std::io::ErrorKind::TimedOut => {},
-                Err(e) => return Err(e.into()),
+                Err(e) => return Err(e),
             }
         } else {
-            return Err(Error::new(io::ErrorKind::BrokenPipe, "Serial not initialized"))
+            return Err(Error::new(
+                io::ErrorKind::BrokenPipe,
+                "Serial not initialized",
+            ));
         }
 
         self.try_extract_packet()

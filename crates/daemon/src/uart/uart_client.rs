@@ -62,19 +62,15 @@ impl UARTClient {
                     Err(err) => {
                         error!("Failed to read from Uart: {err}");
 
-                        match err.kind() {
-                            io::ErrorKind::BrokenPipe => {
-                                info!("Detected broken pipe error! Trying to reinit serial...");
-                                match uart.reinit() {
-                                    Ok(_) => info!("Serial reinit success! Continue work..."),
-                                    Err(e) => {
-                                        error!("Could not reinit serial: {e}");
-                                        sleep(Duration::from_secs(5));
-                                    },
-                                }
-                            },
-
-                            _ => {},
+                        if err.kind() == io::ErrorKind::BrokenPipe {
+                            info!("Detected broken pipe error! Trying to reinit serial...");
+                            match uart.reinit() {
+                                Ok(_) => info!("Serial reinit success! Continue work..."),
+                                Err(e) => {
+                                    error!("Could not reinit serial: {e}");
+                                    sleep(Duration::from_secs(5));
+                                },
+                            }
                         }
                         continue;
                     },

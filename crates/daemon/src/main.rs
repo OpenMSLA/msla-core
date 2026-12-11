@@ -40,6 +40,7 @@ use crate::{
     usb_service::start_usb_service,
 };
 
+/// Daemon runtime-available dynamic config
 pub static RUNTIME_CONFIG: DynConfig<DaemonDynConfigType> = DynConfig::new("msla_daemon_config");
 
 #[tokio::main]
