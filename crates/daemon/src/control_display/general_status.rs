@@ -1,5 +1,8 @@
 use crate::{
-    control_display::response_builder::{CommandContext, DisplayUartResponse},
+    control_display::{
+        response_builder::{CommandContext, DisplayUartResponse},
+        wifi::get_connected_wifi,
+    },
     uart::packet::UARTPacket,
     usb_service::fs_service::UsbFilesystem,
 };
@@ -157,6 +160,11 @@ impl DisplayUartResponse for GeneralMachineInfoResponse {
 }
 
 /// General network connection status
+/// Packet format
+/// 
+///                         Only present if wifi available
+///     1 byte            | 2 byte + len       1 byte     |      1 byte       4 bytes (octets) (u32) in le
+/// <wifi-data-available> | <wifi-ssid>   <wifi-strength> | <ip-availability> <ipv4>
 pub struct GeneralNetworkStatusResponse {
     packet: UARTPacket,
 }
@@ -167,10 +175,30 @@ impl DisplayUartResponse for GeneralNetworkStatusResponse {
         Self: std::marker::Sized,
     {
         let mut p = UARTPacket::new_empty(context.get_response_packet_id());
+        let current_wifi = context.tokio_rt.block_on(get_connected_wifi());
+
+        match current_wifi {
+            // Wifi connected
+            Ok(Some(wifi)) => {
+                p.write_u8(1);
+
+                p.write_string(wifi.ssid);
+                p.write_u8(wifi.signal.unsigned_abs());
+            },
+
+            // Wifi not connected
+            Ok(None) => {
+                p.write_u8(0);
+            },
+
+            // Data get error
+            Err(e) => {
+                error!("Cannot get current wifi status: {e}");
+                p.write_u8(0);
+            },
+        }
 
         // Current local ip
-        //      1 byte       4 bytes (octets) (u32) in le
-        // <ip-availability> <ipv4>
         match local_ip() {
             Ok(ip) => match ip {
                 IpAddr::V4(ip) => {

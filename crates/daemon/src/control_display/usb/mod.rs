@@ -73,7 +73,7 @@ impl DisplayUartResponse for StartUsbPrintHandler {
             return Ok(Self { packet: p });
         }
 
-        let mut f = async || -> Result<()> {
+        let f = async {
             let file_id = context.packet.read_u16().ok_or(anyhow!("can't parse"))?;
             let model = load_fs_model(file_id).await?;
 
@@ -82,10 +82,10 @@ impl DisplayUartResponse for StartUsbPrintHandler {
                 .send(PrinterCommand::StartPrint(model))
                 .await?;
 
-            Ok(())
+            Ok::<(), anyhow::Error>(())
         };
 
-        match context.tokio_rt.block_on(f()) {
+        match context.tokio_rt.block_on(f) {
             Ok(_) => p.write_u8(0), // Success
             Err(e) => {
                 p.write_u8(1); // Error

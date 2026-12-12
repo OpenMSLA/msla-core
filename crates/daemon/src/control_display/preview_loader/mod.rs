@@ -78,11 +78,11 @@ impl DisplayUartResponse for PrintingPreviewResponse {
 }
 
 /// Preview of opened USB model
-pub struct USBPreviewResponse {
+pub struct UsbPreviewResponse {
     packet: UARTPacket,
 }
 
-impl DisplayUartResponse for USBPreviewResponse {
+impl DisplayUartResponse for UsbPreviewResponse {
     fn build(mut context: CommandContext) -> Result<Self>
     where
         Self: std::marker::Sized,

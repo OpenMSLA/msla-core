@@ -13,10 +13,9 @@ use crate::{
             GeneralStatusResponse,
             MechanicalStatusResponse,
         },
-        preview_loader::{PrintingPreviewResponse, USBPreviewResponse},
+        preview_loader::{PrintingPreviewResponse, UsbPreviewResponse},
         response_builder::{CommandContext, DisplayUartResponse},
         usb::{ListDirContentsResponse, StartUsbPrintHandler, model_info::UsbModelInfoResponse},
-        wifi::get_connected_wifi,
     },
     peripheral::PeripheralController,
     uart::Uart,
@@ -51,8 +50,6 @@ pub fn spawn_control_display_thread(
 ) -> Result<()> {
     thread::spawn(move || {
         let tokio_rt = Runtime::new().unwrap();
-
-        tokio_rt.spawn(get_connected_wifi());
         loop {
             match uart.read() {
                 Ok(Some(packet)) => {
@@ -133,7 +130,7 @@ fn handle_command(ctx: CommandContext) -> Result<Box<dyn DisplayUartResponse>> {
         // Usb printing
         70 => ListDirContentsResponse,
         72 => UsbModelInfoResponse,
-        74 => USBPreviewResponse,
+        74 => UsbPreviewResponse,
         76 => StartUsbPrintHandler
     }
 }
