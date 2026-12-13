@@ -161,7 +161,7 @@ impl DisplayUartResponse for GeneralMachineInfoResponse {
 
 /// General network connection status
 /// Packet format
-/// 
+///
 ///                         Only present if wifi available
 ///     1 byte            | 2 byte + len       1 byte     |      1 byte       4 bytes (octets) (u32) in le
 /// <wifi-data-available> | <wifi-ssid>   <wifi-strength> | <ip-availability> <ipv4>

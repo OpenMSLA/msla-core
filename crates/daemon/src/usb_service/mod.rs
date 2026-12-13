@@ -1,3 +1,7 @@
+use crate::{
+    control_display::usb::utils::invalidate_model_cache,
+    usb_service::fs_service::UsbFilesystem,
+};
 use anyhow::Result;
 use msla_core::config;
 use regex::Regex;
@@ -8,8 +12,6 @@ use std::{
 };
 use tokio::{fs, process::Command, time::sleep};
 use tracing::{error, info, warn};
-
-use crate::{control_display::usb::utils::invalidate_model_cache, usb_service::fs_service::UsbFilesystem};
 
 pub mod fs_service;
 

@@ -153,8 +153,7 @@ pub async fn resume(state: web::Data<RESTPrinterState>) -> impl Responder {
 
     match state.command_tx.send(PrinterCommand::Resume).await {
         Ok(_) => HttpResponse::Created().json(json!({"message": "Resume signal sent"})),
-        Err(_) => {
-            HttpResponse::InternalServerError().json(json!({"message": "Cannot send resume signal"}))
-        },
+        Err(_) => HttpResponse::InternalServerError()
+            .json(json!({"message": "Cannot send resume signal"})),
     }
 }

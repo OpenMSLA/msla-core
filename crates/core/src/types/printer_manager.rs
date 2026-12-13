@@ -1,6 +1,10 @@
 use crate::types::model::Model;
 use core::fmt;
-use std::{error::Error, sync::Arc, time::{Duration, Instant}};
+use std::{
+    error::Error,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 /// Command for controlling printer manager
 pub enum PrinterCommand {
