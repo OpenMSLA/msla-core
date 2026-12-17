@@ -3,5 +3,5 @@
 /out
 /dep.ps1
 /config.toml
-/usb_debug
-/mnt
+/usb
+/usb_dev

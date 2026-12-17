@@ -112,7 +112,8 @@ async fn main() -> Result<()> {
 
     match display_uart {
         Ok(du) => {
-            spawn_control_display_thread(du, command_tx, state_rx, peripheral_controller.clone())?
+            spawn_control_display_thread(du, command_tx, state_rx, peripheral_controller.clone())?;
+            info!("Control display thread started");
         },
         Err(e) => error!("Display connection failed: {e}, starting without it..."),
     }

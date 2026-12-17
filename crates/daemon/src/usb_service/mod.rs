@@ -166,6 +166,16 @@ pub async fn start_usb_service() -> Result<()> {
     // Init usb fs with default path
     UsbFilesystem::init(config.usb_controller.mount_point.clone())?;
 
+    if cfg!(target_os = "windows") {
+        if let Some(fs) = UsbFilesystem::get_filesystem() {
+            let mut write_guard = fs.write().await;
+            write_guard.reinit(config.usb_controller.mount_point.clone());
+            write_guard.set_available(true);
+        }
+
+        loop {}
+    }
+
     let mut already_mounted = fs::read_dir(&config.usb_controller.mount_point).await?;
     while let Some(dir) = already_mounted.next_entry().await? {
         if let Some(dev) = is_mount_folder(&dir.path()).await {

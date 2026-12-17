@@ -74,7 +74,7 @@ impl DisplayUartResponse for StartUsbPrintHandler {
         }
 
         let f = async {
-            let file_id = context.packet.read_u16().ok_or(anyhow!("can't parse"))?;
+            let file_id = context.packet.read_u16().ok_or(anyhow!("can't parse file id"))?;
             let model = load_fs_model(file_id).await?;
 
             context
