@@ -29,5 +29,8 @@ mid = "5.0"
 [target.'cfg(target_os = "linux")'.dependencies]
 memmap2 = "0.9"
 
+[target.'cfg(target_os = "windows")'.dependencies]
+wifi_scan = "0.7.3"
+
 [lints]
 workspace = true

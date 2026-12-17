@@ -173,7 +173,7 @@ pub async fn start_usb_service() -> Result<()> {
             write_guard.set_available(true);
         }
 
-        loop {}
+        return Ok(());
     }
 
     let mut already_mounted = fs::read_dir(&config.usb_controller.mount_point).await?;
