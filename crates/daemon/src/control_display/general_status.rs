@@ -4,7 +4,6 @@ use crate::{
         wifi::get_connected_wifi,
     },
     uart::packet::UARTPacket,
-    usb_service::fs_service::UsbFilesystem,
 };
 use anyhow::Result;
 use local_ip_address::local_ip;
@@ -21,21 +20,6 @@ impl DisplayUartResponse for GeneralStatusResponse {
     fn build(context: CommandContext) -> Result<Self> {
         let mut p = UARTPacket::new_empty(context.get_response_packet_id());
         let st = context.state.borrow().clone();
-
-        let fs = context.tokio_rt.block_on(async {
-            let Some(fs) = UsbFilesystem::get_filesystem() else {
-                return false;
-            };
-
-            fs.read().await.available
-        });
-
-        // Flags array
-        let flags: u8 = fs as u8; // Usb availability
-        // flags |= (true as u8) << 1;
-
-        // Flags
-        p.write_u8(flags);
 
         match &st {
             PrinterState::Idle => p.write_u8(0),
@@ -216,6 +200,26 @@ impl DisplayUartResponse for GeneralNetworkStatusResponse {
         }
 
         Ok(Self { packet: p })
+    }
+
+    fn send(self: Box<Self>) -> Option<UARTPacket> {
+        Some(self.packet)
+    }
+}
+
+/// Ping-Pong
+pub struct PingResponse {
+    packet: UARTPacket,
+}
+
+impl DisplayUartResponse for PingResponse {
+    fn build(context: CommandContext) -> Result<Self>
+    where
+        Self: std::marker::Sized,
+    {
+        Ok(Self {
+            packet: UARTPacket::new_empty(context.get_response_packet_id()),
+        })
     }
 
     fn send(self: Box<Self>) -> Option<UARTPacket> {

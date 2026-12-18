@@ -12,10 +12,16 @@ use crate::{
             GeneralNetworkStatusResponse,
             GeneralStatusResponse,
             MechanicalStatusResponse,
+            PingResponse,
         },
         preview_loader::{PrintingPreviewResponse, UsbPreviewResponse},
         response_builder::{CommandContext, DisplayUartResponse},
-        usb::{ListDirContentsResponse, StartUsbPrintHandler, model_info::UsbModelInfoResponse},
+        usb::{
+            ListDirContentsResponse,
+            StartUsbPrintHandler,
+            UsbFlags,
+            model_info::UsbModelInfoResponse,
+        },
     },
     peripheral::PeripheralController,
     uart::Uart,
@@ -106,6 +112,9 @@ fn handle_command(ctx: CommandContext) -> Result<Box<dyn DisplayUartResponse>> {
     }
 
     dispatch! {
+        // Ping-pong
+        0 => PingResponse,
+
         // Info things
         10 => GeneralStatusResponse,
         12 => MechanicalStatusResponse,
@@ -131,6 +140,7 @@ fn handle_command(ctx: CommandContext) -> Result<Box<dyn DisplayUartResponse>> {
         70 => ListDirContentsResponse,
         72 => UsbModelInfoResponse,
         74 => UsbPreviewResponse,
-        76 => StartUsbPrintHandler
+        76 => StartUsbPrintHandler,
+        78 => UsbFlags,
     }
 }

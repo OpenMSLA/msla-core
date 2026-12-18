@@ -4,6 +4,7 @@ use crate::{
         usb::utils::{list_dir, load_fs_model},
     },
     uart::packet::UARTPacket,
+    usb_service::fs_service::UsbFilesystem,
 };
 use anyhow::{Result, anyhow};
 use msla_core::types::printer_manager::PrinterCommand;
@@ -74,7 +75,10 @@ impl DisplayUartResponse for StartUsbPrintHandler {
         }
 
         let f = async {
-            let file_id = context.packet.read_u16().ok_or(anyhow!("can't parse file id"))?;
+            let file_id = context
+                .packet
+                .read_u16()
+                .ok_or(anyhow!("can't parse file id"))?;
             let model = load_fs_model(file_id).await?;
 
             context
@@ -95,6 +99,42 @@ impl DisplayUartResponse for StartUsbPrintHandler {
                 p.write_string(e_str);
             },
         }
+
+        Ok(Self { packet: p })
+    }
+
+    fn send(self: Box<Self>) -> Option<UARTPacket> {
+        Some(self.packet)
+    }
+}
+
+/// Usb flags
+///
+/// 0 - usb availability
+pub struct UsbFlags {
+    packet: UARTPacket,
+}
+
+impl DisplayUartResponse for UsbFlags {
+    fn build(context: CommandContext) -> Result<Self>
+    where
+        Self: std::marker::Sized,
+    {
+        let mut p = UARTPacket::new_empty(context.get_response_packet_id());
+        let fs = context.tokio_rt.block_on(async {
+            let Some(fs) = UsbFilesystem::get_filesystem() else {
+                return false;
+            };
+
+            fs.read().await.available
+        });
+
+        // Flags array
+        let flags: u8 = fs as u8; // Usb availability
+        // flags |= (true as u8) << 1;
+
+        // Flags
+        p.write_u8(flags);
 
         Ok(Self { packet: p })
     }
