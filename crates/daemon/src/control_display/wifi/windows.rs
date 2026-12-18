@@ -1,52 +1,63 @@
-use anyhow::{Result, anyhow};
-use tokio::process::Command;
-use tracing::debug;
+use anyhow::Result;
+use windows::Win32::{
+    Foundation::{ERROR_SUCCESS, HANDLE},
+    NetworkManagement::WiFi::*,
+};
 
 use crate::control_display::wifi::ConnectedWiFi;
+use std::{ffi::c_void, ptr, slice};
+
+fn quality_to_dbm(quality: u32) -> i32 {
+    let q = quality.min(100) as i32;
+    (q / 2) - 100
+}
 
 /// Get current WiFi connection
-/// TODO: Rewrite this, cuz wifi_scan::scan() causing thread block
 pub async fn get_connected_wifi() -> Result<Option<ConnectedWiFi>> {
-    let res = Command::new("netsh")
-        .args(["wlan", "show", "interfaces"])
-        .output()
-        .await?;
+    unsafe {
+        let mut ver = 0;
+        let mut handle = HANDLE::default();
+        if WlanOpenHandle(2, None, &mut ver, &mut handle) != ERROR_SUCCESS.0 {
+            return Ok(None);
+        }
 
-    if !res.status.success() {
-        anyhow::bail!(
-            "Cannot get current network: {}",
-            String::from_utf8_lossy(&res.stderr)
-        );
+        let mut list_ptr: *mut WLAN_INTERFACE_INFO_LIST = ptr::null_mut();
+        if WlanEnumInterfaces(handle, None, &mut list_ptr) == ERROR_SUCCESS.0 {
+            let count = (*list_ptr).dwNumberOfItems as usize;
+            let ifaces = slice::from_raw_parts((*list_ptr).InterfaceInfo.as_ptr(), count);
+
+            for iface in ifaces {
+                let mut sz = 0;
+                let mut raw_ptr: *mut c_void = ptr::null_mut();
+                let res = WlanQueryInterface(
+                    handle,
+                    &iface.InterfaceGuid,
+                    wlan_intf_opcode_current_connection,
+                    None,
+                    &mut sz,
+                    &mut raw_ptr,
+                    None,
+                );
+
+                if res == ERROR_SUCCESS.0 && !raw_ptr.is_null() {
+                    let conn = &*(raw_ptr as *const WLAN_CONNECTION_ATTRIBUTES);
+                    let assoc = &conn.wlanAssociationAttributes;
+                    let ssid_bytes =
+                        &assoc.dot11Ssid.ucSSID[..assoc.dot11Ssid.uSSIDLength as usize];
+                    let ssid = String::from_utf8_lossy(ssid_bytes);
+
+                    WlanFreeMemory(raw_ptr);
+
+                    return Ok(Some(ConnectedWiFi {
+                        ssid: ssid.to_string(),
+                        signal: quality_to_dbm(assoc.wlanSignalQuality).abs() as i8,
+                    }));
+                }
+            }
+            WlanFreeMemory(list_ptr.cast());
+        }
+        WlanCloseHandle(handle, None);
     }
 
-    let out = String::from_utf8_lossy_owned(res.stdout);
-    let Some(bssid_line) = out
-        .split('\n')
-        .find(|l| l.contains("BSSID"))
-        .map(|l| l.chars().filter(|c| c.is_ascii()).collect::<String>())
-    else {
-        return Ok(None);
-    };
-
-    let bssid_line = bssid_line
-        .trim()
-        .split(':')
-        .skip(1)
-        .collect::<Vec<&str>>()
-        .join(":");
-
-    let bssid = bssid_line.trim();
-    let available_wifis = wifi_scan::scan().map_err(|e| anyhow!(e))?;
-    let Some(current_wifi) = available_wifis
-        .iter()
-        .find(|wifi| wifi.mac.to_lowercase().eq(bssid))
-    else {
-        debug!("Wifi not connected");
-        return Ok(None);
-    };
-
-    Ok(Some(ConnectedWiFi {
-        ssid: current_wifi.ssid.clone(),
-        signal: current_wifi.signal_level as i8,
-    }))
+    Ok(None)
 }
