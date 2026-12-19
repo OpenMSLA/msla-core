@@ -1,8 +1,5 @@
 use crate::{
-    control_display::{
-        response_builder::{CommandContext, DisplayUartResponse},
-        usb::utils::load_fs_model,
-    },
+    control_display::response_builder::{CommandContext, DisplayUartResponse},
     uart::packet::UARTPacket,
     usb_service::fs_service::UsbFilesystem,
 };
@@ -17,7 +14,12 @@ impl UsbModelInfoResponse {
     /// Loads model from fs and return info
     async fn build_model_info(model_id: u16) -> Result<UARTPacket> {
         let mut p = UARTPacket::new_empty(0);
-        let model = load_fs_model(model_id).await?;
+        let model = UsbFilesystem::get_filesystem()
+            .ok_or(anyhow!("Fs not init"))?
+            .write()
+            .await
+            .load_fs_model(model_id)
+            .await?;
 
         let file_size = {
             let fs = UsbFilesystem::get_filesystem().ok_or(anyhow!("FS not available"))?;

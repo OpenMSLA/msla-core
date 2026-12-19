@@ -1,5 +1,6 @@
-use anyhow::Result;
-use msla_core::SUPPORTED_FILE_EXTENSIONS;
+use crate::uart::packet::UARTPacket;
+use anyhow::{Result, anyhow};
+use msla_core::{SUPPORTED_FILE_EXTENSIONS, model_parser::load_model, types::model::Model};
 use std::{
     collections::{HashMap, HashSet},
     path::PathBuf,
@@ -8,14 +9,14 @@ use std::{
 use tokio::{fs, sync::RwLock};
 use tracing::info;
 
-use crate::uart::packet::UARTPacket;
-
 type FSType = OnceLock<Arc<RwLock<UsbFilesystem>>>;
 static USB_FILESYSTEM: FSType = OnceLock::new();
 
 pub struct UsbFilesystem {
     pub available: bool,
     pub file_index: HashMap<u16, FileEntry>,
+
+    cached_model: Option<(u16, Arc<Model>)>,
 
     _inc: u16,
 }
@@ -50,6 +51,7 @@ impl UsbFilesystem {
             .set(Arc::new(RwLock::new(Self {
                 file_index: hm,
                 available: false,
+                cached_model: None,
                 _inc: 1,
             })))
             .map_err(|_| anyhow::anyhow!("USB filesystem is already initialized"))?;
@@ -137,6 +139,39 @@ impl UsbFilesystem {
         }
 
         Ok((parent, children))
+    }
+
+    /// Load model from fs and save cache
+    pub async fn load_fs_model(&mut self, file_id: u16) -> Result<Arc<Model>> {
+        if let Some(ref cm) = self.cached_model
+            && cm.0 == file_id
+        {
+            return Ok(cm.1.clone());
+        }
+
+        let model_file = self
+            .file_index
+            .get(&file_id)
+            .ok_or(anyhow!("Model not found"))?
+            .path
+            .clone();
+
+        let model = load_model(model_file).await?;
+
+        // Save loaded model into cache
+        self.cached_model = Some((file_id, model.clone()));
+
+        Ok(model)
+    }
+
+    /// Invalidates cached model store
+    pub async fn invalidate_model_cache(&mut self) -> Result<()> {
+        if self.cached_model.is_none() {
+            anyhow::bail!("Cache not loaded");
+        };
+
+        self.cached_model = None;
+        Ok(())
     }
 }
 

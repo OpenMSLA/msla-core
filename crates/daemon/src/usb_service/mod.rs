@@ -1,7 +1,4 @@
-use crate::{
-    control_display::usb::utils::invalidate_model_cache,
-    usb_service::fs_service::UsbFilesystem,
-};
+use crate::usb_service::fs_service::UsbFilesystem;
 use anyhow::Result;
 use msla_core::config;
 use regex::Regex;
@@ -265,7 +262,7 @@ pub async fn start_usb_service() -> Result<()> {
                 write_guard.set_available(!partitions_table.is_empty());
 
                 // Invalidate model cache from control display usb service
-                if let Err(err) = invalidate_model_cache().await {
+                if let Err(err) = write_guard.invalidate_model_cache().await {
                     error!("Model cache invalidation error: {err}")
                 }
             }

@@ -2,13 +2,13 @@ use crate::{
     control_display::{
         preview_loader::utils::get_preview_bytes,
         response_builder::{CommandContext, DisplayUartResponse},
-        usb::utils::load_fs_model,
     },
     uart::packet::UARTPacket,
+    usb_service::fs_service::UsbFilesystem,
 };
 use anyhow::{Result, anyhow};
-use msla_core::types::printer_manager::PrinterState;
-use std::path::PathBuf;
+use msla_core::types::{model::Model, printer_manager::PrinterState};
+use std::{path::PathBuf, sync::Arc};
 use tracing::error;
 mod utils;
 
@@ -106,7 +106,16 @@ impl DisplayUartResponse for UsbPreviewResponse {
 
         let mut p = UARTPacket::new_empty(context.get_response_packet_id());
 
-        match context.tokio_rt.block_on(load_fs_model(file_id)) {
+        let f = async || -> Result<Arc<Model>> {
+            UsbFilesystem::get_filesystem()
+                .ok_or(anyhow!("Fs not init"))?
+                .write()
+                .await
+                .load_fs_model(file_id)
+                .await
+        };
+
+        match context.tokio_rt.block_on(f()) {
             Ok(model) => {
                 write_image_bytes(model.model_preview.clone(), side, count, offset, &mut p)?;
             },

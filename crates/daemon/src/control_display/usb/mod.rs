@@ -1,7 +1,7 @@
 use crate::{
     control_display::{
         response_builder::{CommandContext, DisplayUartResponse},
-        usb::utils::{list_dir, load_fs_model},
+        usb::utils::list_dir,
     },
     uart::packet::UARTPacket,
     usb_service::fs_service::UsbFilesystem,
@@ -79,7 +79,13 @@ impl DisplayUartResponse for StartUsbPrintHandler {
                 .packet
                 .read_u16()
                 .ok_or(anyhow!("can't parse file id"))?;
-            let model = load_fs_model(file_id).await?;
+
+            let model = UsbFilesystem::get_filesystem()
+                .ok_or(anyhow!("Fs not init"))?
+                .write()
+                .await
+                .load_fs_model(file_id)
+                .await?;
 
             context
                 .sender
