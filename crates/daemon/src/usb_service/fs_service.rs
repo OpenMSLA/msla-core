@@ -166,11 +166,10 @@ impl UsbFilesystem {
 
     /// Invalidates cached model store
     pub async fn invalidate_model_cache(&mut self) -> Result<()> {
-        if self.cached_model.is_none() {
-            anyhow::bail!("Cache not loaded");
-        };
+        if let Some(mc) = self.cached_model.take() {
+            drop(mc.1);
+        }
 
-        self.cached_model = None;
         Ok(())
     }
 }

@@ -37,7 +37,7 @@ use crate::{
     rest::build_rest_api,
     sys_fan::start_fan,
     uart::Uart,
-    usb_service::start_usb_service,
+    usb_service::{fs_service::UsbFilesystem, start_usb_service},
 };
 
 /// Daemon runtime-available dynamic config
@@ -142,6 +142,13 @@ async fn main() -> Result<()> {
         r = printer.run() => if let Err(e) = r { error!("{e}") },
         _ = shutdown_notify.notified() => {
             info!("Shutting down the server...");
+
+            if let Some(fs) = UsbFilesystem::get_filesystem() {
+                match fs.write().await.invalidate_model_cache().await {
+                    Ok(()) => info!("Freed model cache"),
+                    Err(e) => error!("Cannot free model cache: {e}"),
+                };
+            }
         }
     }
 

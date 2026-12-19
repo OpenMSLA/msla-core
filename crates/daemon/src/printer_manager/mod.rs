@@ -237,3 +237,10 @@ impl PrinterManager {
         self.set_and_send_status(state);
     }
 }
+
+impl Drop for PrinterManager {
+    fn drop(&mut self) {
+        drop(self.state_transmitter.send_replace(PrinterState::Aborted));
+        info!("Abort state sent")
+    }
+}
