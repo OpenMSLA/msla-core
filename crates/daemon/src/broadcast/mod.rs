@@ -48,35 +48,54 @@ async fn broadcast() -> Result<()> {
             0x01 => {
                 debug!("Discovery from {addr}");
 
-                let mut dw = DataWriter::new();
-                dw.payload.extend(&[0xAA, 0x55, 0x02]);
-
-                dw.write_string(&config.global.machine_name);
-                dw.write_string(env!("CARGO_PKG_VERSION"));
-
-                // HW hash needed for static printer identification
-                match mid::get("open-msla-non-secret-salt") {
+                let hash = match mid::get("open-msla-non-secret-salt") {
                     Ok(hash) => {
                         println!("Static hash: {hash}");
-                        dw.write_string(hash)
+                        hash
                     },
                     Err(e) => {
                         error!("Error generating static hw hash: {e}");
-                        dw.write_string("");
+                        String::new()
                     },
                 };
-
-                dw.write_u8(SUPPORTED_FILE_EXTENSIONS.len() as u8);
-                for ext in SUPPORTED_FILE_EXTENSIONS {
-                    dw.write_string(ext);
-                }
-
-                socket.send_to(dw.send(), addr).await?;
+                let reply = discovery_reply(&config.global.machine_name, &hash);
+                socket.send_to(reply.send(), addr).await?;
             },
 
             _ => {
                 debug!("Unknown command");
             },
         }
+    }
+}
+
+fn discovery_reply(machine_name: &str, hardware_id: &str) -> DataWriter {
+    let mut reply = DataWriter::new();
+    reply.payload.extend([0xaa, 0x55, 0x02]);
+    reply.write_string(machine_name);
+    reply.write_string(env!("CARGO_PKG_VERSION"));
+    reply.write_string(hardware_id);
+    reply.write_u8(SUPPORTED_FILE_EXTENSIONS.len() as u8);
+    for extension in SUPPORTED_FILE_EXTENSIONS {
+        reply.write_string(extension);
+    }
+    reply
+}
+
+#[cfg(test)]
+mod tests {
+    use super::discovery_reply;
+
+    #[test]
+    fn advertises_machine_version_and_supported_formats_without_hardware_id() {
+        let version = env!("CARGO_PKG_VERSION");
+        let expected = [
+            &b"\xaa\x55\x02\x05bench"[..],
+            &[version.len() as u8],
+            version.as_bytes(),
+            b"\x00\x02\x03zip\x06photon",
+        ]
+        .concat();
+        assert_eq!(discovery_reply("bench", "").send(), expected);
     }
 }

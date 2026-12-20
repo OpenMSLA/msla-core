@@ -17,9 +17,10 @@ static LOADED_PREVIEW: LazyLock<Mutex<Arc<LoadedImage>>> =
     LazyLock::new(|| Mutex::new(Arc::new(LoadedImage::default())));
 
 /// Calcs path hash
-fn calc_path_hash(pb: &PathBuf) -> u64 {
+fn calc_path_hash(pb: &PathBuf, side: u16) -> u64 {
     let mut s = DefaultHasher::new();
     pb.hash(&mut s);
+    side.hash(&mut s);
     s.finish()
 }
 
@@ -31,7 +32,7 @@ pub fn get_preview_bytes(path: PathBuf, side: u16, count: u16, offset: u16) -> R
         }
     };
 
-    if li.data.is_empty() || li.hash.ne(&calc_path_hash(&path)) {
+    if li.data.is_empty() || li.hash.ne(&calc_path_hash(&path, side)) {
         li = load_preview(path, side)?;
     }
 
@@ -67,7 +68,7 @@ fn load_preview(path: PathBuf, side: u16) -> Result<Arc<LoadedImage>> {
 
     let arc = Arc::new(LoadedImage {
         data: rgb565,
-        hash: calc_path_hash(&path),
+        hash: calc_path_hash(&path, side),
     });
 
     {
@@ -140,4 +141,49 @@ fn apply_pixel(img: &mut RgbImage, x: usize, y: usize, alpha: u8, bg: Rgb<u8>) {
     pixel.0[0] = ((pixel.0[0] as u16 * a + bg.0[0] as u16 * inv) / 255) as u8;
     pixel.0[1] = ((pixel.0[1] as u16 * a + bg.0[1] as u16 * inv) / 255) as u8;
     pixel.0[2] = ((pixel.0[2] as u16 * a + bg.0[2] as u16 * inv) / 255) as u8;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::tempdir;
+
+    static TEST_PREVIEW_CACHE: Mutex<()> = Mutex::new(());
+
+    #[test]
+    fn returns_requested_rgb565_preview_bytes_and_rejects_invalid_ranges() {
+        let _cache = TEST_PREVIEW_CACHE.lock().unwrap();
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("preview.png");
+        let mut image = RgbImage::from_pixel(12, 12, Rgb([255, 0, 0]));
+        image.put_pixel(6, 6, Rgb([0, 255, 0]));
+        image.put_pixel(7, 6, Rgb([0, 0, 255]));
+        image.save(&path).unwrap();
+
+        assert_eq!(get_preview_bytes(path.clone(), 12, 2, 0).unwrap(), [0, 0]);
+        assert_eq!(
+            get_preview_bytes(path.clone(), 12, 6, 154).unwrap(),
+            [0xf8, 0x00, 0x07, 0xe0, 0x00, 0x1f]
+        );
+        assert!(get_preview_bytes(path.clone(), 12, 2, 287).is_err());
+        assert!(get_preview_bytes(path, 12, 2, u16::MAX).is_err());
+    }
+
+    #[test]
+    fn requesting_the_same_preview_at_a_new_size_uses_the_new_dimensions() {
+        let _cache = TEST_PREVIEW_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("preview.png");
+        RgbImage::from_pixel(12, 12, Rgb([255, 0, 0]))
+            .save(&path)
+            .unwrap();
+
+        assert_eq!(
+            get_preview_bytes(path.clone(), 12, 288, 0).unwrap().len(),
+            288
+        );
+        let larger = get_preview_bytes(path, 16, 512, 0);
+        drop(_cache);
+        assert_eq!(larger.unwrap().len(), 512);
+    }
 }

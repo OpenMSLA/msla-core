@@ -17,6 +17,18 @@ pub async fn list_dir(id: u16, page: u16, take: u16) -> Result<UARTPacket> {
     let mut keys: Vec<_> = list_dir.iter().collect();
     keys.sort();
 
+    let mut packet = UARTPacket::new_empty(0);
+
+    if ((keys.len() as f64 / take as f64).ceil() as u16) < page + 1 {
+        packet.write_u16(parent_id);
+        packet.write_u16(0);
+        packet.write_u16(keys.len() as u16);
+
+        debug!("Page exceeds the count");
+
+        return Ok(packet);
+    }
+
     let start = (page * take) as usize;
     let end = (start + take as usize).min(keys.len());
 
@@ -26,7 +38,6 @@ pub async fn list_dir(id: u16, page: u16, take: u16) -> Result<UARTPacket> {
         &keys[0..0]
     };
 
-    let mut packet = UARTPacket::new_empty(0);
     packet.write_u16(parent_id);
     packet.write_u16(items.len() as u16);
 

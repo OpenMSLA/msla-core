@@ -33,7 +33,7 @@ async fn get_iw_devices() -> Result<Vec<DeviceStruct>> {
         )
     }
 
-    let iw_dev_string = String::from_utf8_lossy_owned(iw_dev.stdout);
+    let iw_dev_string = String::from_utf8_lossy(&iw_dev.stdout);
 
     let mut devices: Vec<DeviceStruct> = Vec::new();
     let mut filled = false;
@@ -104,13 +104,16 @@ async fn get_current_network(dev: String) -> Result<Option<ConnectedWiFi>> {
         )
     }
 
-    let iw_dev_string = String::from_utf8_lossy_owned(iw_dev.stdout);
-    if iw_dev_string.to_lowercase().contains("not connected") {
-        return Ok(None);
+    Ok(parse_link(&String::from_utf8_lossy(&iw_dev.stdout)))
+}
+
+fn parse_link(output: &str) -> Option<ConnectedWiFi> {
+    if output.to_lowercase().contains("not connected") {
+        return None;
     }
 
     let mut dev = ConnectedWiFi::default();
-    for line in iw_dev_string.lines() {
+    for line in output.lines() {
         let trimmed_line = line.trim();
         let mut kv = trimmed_line.split(": ");
         let (Some(key), Some(value)) = (kv.next(), kv.next()) else {
@@ -131,7 +134,36 @@ async fn get_current_network(dev: String) -> Result<Option<ConnectedWiFi>> {
     }
 
     debug!("Got connected WiFi network info: {:?}", dev);
-    Ok(Some(dev))
+    Some(dev)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_link;
+
+    #[test]
+    fn reads_ssid_and_signal_from_a_connected_interface() {
+        let wifi = parse_link(
+            "Connected to 00:11:22:33:44:55 (on wlan0)\n\tSSID: Print room\n\tsignal: -67 dBm\n",
+        )
+        .unwrap();
+        assert_eq!(wifi.ssid, "Print room");
+        assert_eq!(wifi.signal, -67);
+    }
+
+    #[test]
+    fn disconnected_interface_has_no_network() {
+        assert!(parse_link("Not connected.\n").is_none());
+    }
+
+    #[test]
+    fn ssid_can_contain_colons_and_spaces() {
+        let wifi = parse_link(
+            "Connected to 00:11:22:33:44:55 (on wlan0)\n\tSSID: Lab: printers\n\tsignal: -67 dBm\n",
+        )
+        .unwrap();
+        assert_eq!(wifi.ssid, "Lab: printers");
+    }
 }
 
 /// Get current WiFi connection

@@ -38,3 +38,34 @@ impl ByteReader {
         Some(String::from_utf8_lossy(&self.payload[pos..pos + len]).into_owned())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::ByteReader;
+
+    #[test]
+    fn decodes_utf8_and_empty_discovery_fields() {
+        let datagram = b"\xaa\x55\x02\x05\xc2\xb5SLA\x031.0\x00";
+        let mut reader = ByteReader::from(datagram, datagram.len());
+        assert!(reader.validate_start_move());
+        assert_eq!(reader.read_string().as_deref(), Some("µSLA"));
+        assert_eq!(reader.read_string().as_deref(), Some("1.0"));
+        assert_eq!(reader.read_string().as_deref(), Some(""));
+        assert_eq!(reader.read_string(), None);
+    }
+
+    #[test]
+    fn rejects_non_response_headers() {
+        for datagram in [&b"\xaa\x55\x01"[..], &b"\x00\x55\x02"[..], &b"\xaa\x55"[..]] {
+            let mut reader = ByteReader::from(datagram, datagram.len());
+            assert!(!reader.validate_start_move());
+        }
+    }
+
+    #[test]
+    fn does_not_read_past_the_received_datagram() {
+        let mut reader = ByteReader::from(b"\xaa\x55\x02\x03abc", 6);
+        assert!(reader.validate_start_move());
+        assert_eq!(reader.read_string(), None);
+    }
+}

@@ -61,3 +61,15 @@ pub async fn get_connected_wifi() -> Result<Option<ConnectedWiFi>> {
 
     Ok(None)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::quality_to_dbm;
+
+    #[test]
+    fn converts_windows_signal_quality_to_dbm() {
+        for (quality, dbm) in [(0, -100), (50, -75), (100, -50), (500, -50)] {
+            assert_eq!(quality_to_dbm(quality), dbm);
+        }
+    }
+}

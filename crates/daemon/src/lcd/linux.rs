@@ -86,3 +86,46 @@ impl LCDController {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use image::{GrayImage, Luma};
+    use tempfile::{tempdir, tempfile};
+
+    #[test]
+    fn writes_black_and_white_mask_pixels_to_the_framebuffer() {
+        let dir = tempdir().unwrap();
+        let layer = dir.path().join("layer.png");
+        GrayImage::from_fn(2, 1, |x, _| Luma([if x == 0 { 0 } else { 255 }]))
+            .save(&layer)
+            .unwrap();
+        let output = dir.path().join("framebuffer");
+        std::fs::write(&output, [0x55; 12]).unwrap();
+        let fb = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(&output)
+            .unwrap();
+        let lcd = LCDController { fb: Arc::new(fb) };
+
+        lcd.show_image(layer).unwrap();
+
+        let expected = [
+            0xff000000_u32.to_ne_bytes(),
+            0xffffffff_u32.to_ne_bytes(),
+            [0x55; 4],
+        ]
+        .concat();
+        assert_eq!(std::fs::read(output).unwrap(), expected);
+    }
+
+    #[test]
+    fn missing_layer_image_returns_an_error() {
+        let lcd = LCDController {
+            fb: Arc::new(tempfile().unwrap()),
+        };
+        let dir = tempdir().unwrap();
+        assert!(lcd.show_image(dir.path().join("missing.png")).is_err());
+    }
+}

@@ -166,3 +166,69 @@ impl PeripheralController {
         self.uart.reset_client().await;
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::uart::{
+        UARTCommand,
+        uart_client::tests::{client, reply},
+    };
+    use futures_util::poll;
+    use std::sync::mpsc::Receiver;
+
+    fn peripheral() -> (PeripheralController, Receiver<UARTCommand>) {
+        let (uart, commands) = client();
+        (
+            PeripheralController {
+                uart: Arc::new(uart),
+                latest_z_pos: Arc::new(Mutex::new(0.0)),
+            },
+            commands,
+        )
+    }
+
+    #[tokio::test]
+    async fn enables_uv_with_the_hardware_opcode_and_waits_for_ack() {
+        let (peripheral, commands) = peripheral();
+        let mut request = std::pin::pin!(peripheral.turn_uv(true));
+        assert!(poll!(&mut request).is_pending());
+        assert!(
+            matches!(commands.try_recv().unwrap(), UARTCommand::Send(packet) if packet.packet_id == 40 && packet.payload == [1])
+        );
+        reply(&peripheral.uart, 41, &[]).await;
+        request.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn physical_state_requires_a_complete_hardware_reply() {
+        let (peripheral, commands) = peripheral();
+        let mut request = std::pin::pin!(peripheral.get_physical_state());
+        assert!(poll!(&mut request).is_pending());
+        assert!(
+            matches!(commands.try_recv().unwrap(), UARTCommand::Send(packet) if packet.packet_id == 62 && packet.payload.is_empty())
+        );
+        reply(&peripheral.uart, 63, &[1]).await;
+        assert!(request.await.is_err());
+    }
+
+    #[tokio::test]
+    async fn failed_move_does_not_update_cached_position() {
+        let (peripheral, commands) = peripheral();
+        *peripheral.latest_z_pos.lock().await = 4.0;
+        let mut request =
+            std::pin::pin!(peripheral.move_z_to(2.0, 60.0, StepperPositioning::Relative));
+        assert!(poll!(&mut request).is_pending());
+        let UARTCommand::Send(packet) = commands.try_recv().unwrap() else {
+            panic!("missing move packet")
+        };
+        assert_eq!(packet.packet_id, 50);
+        assert_eq!(
+            packet.payload,
+            b"\x00\x00\x00\x00\x00\x00\x00\x40\x00\x00\x00\x00\x00\x00\x4e\x40\x01"
+        );
+        reply(&peripheral.uart, 51, &[1]).await;
+        assert!(request.await.is_err());
+        assert_eq!(*peripheral.latest_z_pos.lock().await, 4.0);
+    }
+}

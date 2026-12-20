@@ -259,3 +259,31 @@ impl PrinterManager {
         self.send_status();
     }
 }
+
+#[cfg(all(test, target_os = "windows"))]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn busy_operation_publishes_busy_before_start_and_error_on_failure() {
+        let (_commands, receiver) = mpsc::channel(1);
+        let (state, states) = watch::channel(PrinterState::Idle);
+        let mut printer = PrinterManager::new(
+            receiver,
+            state,
+            PeripheralController::new().await.unwrap(),
+            LCDController::new().await.unwrap(),
+        );
+
+        printer
+            .run_busy(async {
+                assert!(matches!(*states.borrow(), PrinterState::Busy));
+                anyhow::bail!("motion failed")
+            })
+            .await;
+
+        assert!(
+            matches!(&*states.borrow(), PrinterState::Error(error) if error.to_string().contains("motion failed"))
+        );
+    }
+}

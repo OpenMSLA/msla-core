@@ -272,3 +272,40 @@ pub async fn start_usb_service() -> Result<()> {
         sleep(scan_duration).await;
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::tempdir;
+
+    #[tokio::test]
+    async fn scans_only_names_matching_the_configured_usb_port() {
+        let dir = tempdir().unwrap();
+        for name in ["portA-part1", "portA-part2", "portB-part1", "portA"] {
+            fs::write(dir.path().join(name), []).await.unwrap();
+        }
+        let root = dir.path().to_owned();
+        let matching = Regex::new(r"^portA-part[0-9]+$").unwrap();
+        assert_eq!(
+            get_device_list(&root, &matching).await.unwrap(),
+            HashSet::from([
+                root.join("portA-part1").canonicalize().unwrap(),
+                root.join("portA-part2").canonicalize().unwrap(),
+            ])
+        );
+    }
+
+    #[tokio::test]
+    async fn an_inaccessible_scan_root_is_not_an_empty_device_list() {
+        let dir = tempdir().unwrap();
+        let file = dir.path().join("file");
+        fs::write(&file, []).await.unwrap();
+        let matching = Regex::new(".*").unwrap();
+        assert!(get_device_list(&file, &matching).await.is_err());
+        assert!(
+            get_device_list(&dir.path().join("missing"), &matching)
+                .await
+                .is_err()
+        );
+    }
+}

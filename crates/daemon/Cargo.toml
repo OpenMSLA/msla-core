@@ -26,6 +26,9 @@ local-ip-address = "0.6.13"
 deunicode = "1.6.2"
 mid = "5.0"
 
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
+
 [target.'cfg(target_os = "linux")'.dependencies]
 memmap2 = "0.9"
 

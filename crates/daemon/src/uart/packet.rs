@@ -50,6 +50,14 @@ impl UARTPacket {
     }
 
     pub fn parse(data: Vec<u8>) -> Result<Self> {
+        let sync_bytes = data
+            .get(0..SYNC_LEN)
+            .ok_or(anyhow!("Can't extract payload sync"))?;
+
+        if !SYNC_BYTES.iter().zip(sync_bytes).all(|(a, b)| a == b) {
+            return Err(anyhow!("Invalid sync bytes"));
+        }
+
         let payload_len_bytes = data
             .get(SYNC_LEN..SYNC_LEN + 2)
             .ok_or(anyhow!("Can't extract payload length"))?;
@@ -213,6 +221,37 @@ mod tests {
 
         assert_eq!(parsed.packet_id, 0x2A);
         assert_eq!(parsed.payload, vec![1, 2, 3]);
+    }
+
+    #[test]
+    fn sends_the_expected_wire_bytes() {
+        let packet = UARTPacket::new(b'1', b"23456789");
+        assert_eq!(packet.send(), b"\xff\x55\x09\x00123456789\xf4");
+    }
+
+    #[test]
+    fn parse_rejects_incomplete_frames_and_missing_command() {
+        let frame = UARTPacket::new_empty(0x2a).send();
+        for length in 0..frame.len() {
+            assert!(UARTPacket::parse(frame[..length].to_vec()).is_err());
+        }
+        assert!(UARTPacket::parse(vec![0xff, 0x55, 0, 0, 0]).is_err());
+        assert!(UARTPacket::parse(frame).unwrap().payload.is_empty());
+    }
+
+    #[test]
+    fn parses_typed_payload_in_wire_order() {
+        let mut packet = UARTPacket::new(0x3f, b"\x01\x34\x12\x00\x00\x20\x40");
+        assert_eq!(packet.read_bool(), Some(true));
+        assert_eq!(packet.read_u16(), Some(0x1234));
+        assert_eq!(packet.read_f32(), Some(2.5));
+        assert_eq!(packet.read_u8(), None);
+    }
+
+    #[test]
+    fn parse_rejects_wrong_sync_even_if_payload_checksum_is_valid() {
+        let frame = b"\x00\x55\x09\x00123456789\xf4";
+        assert!(UARTPacket::parse(frame.to_vec()).is_err());
     }
 
     #[test]

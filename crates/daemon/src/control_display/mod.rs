@@ -47,6 +47,9 @@ mod response_builder;
 pub mod usb;
 mod wifi;
 
+#[cfg(all(test, target_os = "windows"))]
+mod tests;
+
 /// Create display thread
 pub fn spawn_control_display_thread(
     mut uart: Uart,

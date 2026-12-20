@@ -27,3 +27,25 @@ impl DataWriter {
         &self.payload
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::DataWriter;
+
+    #[test]
+    fn writes_discovery_fields_with_utf8_byte_lengths() {
+        let mut writer = DataWriter::new();
+        writer.payload.extend([0xaa, 0x55, 0x02]);
+        writer.write_string("µSLA");
+        writer.write_string("1.0");
+        writer.write_string("");
+        writer.write_u8(2);
+        writer.write_string("zip");
+        writer.write_string("photon");
+
+        assert_eq!(
+            writer.send(),
+            b"\xaa\x55\x02\x05\xc2\xb5SLA\x031.0\x00\x02\x03zip\x06photon"
+        );
+    }
+}

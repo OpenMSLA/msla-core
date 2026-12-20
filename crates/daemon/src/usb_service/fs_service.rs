@@ -194,3 +194,117 @@ impl FileEntry {
         packet.write_string(deunicode::deunicode(&self.file_name)); // File name
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::tempdir;
+
+    fn filesystem(root: PathBuf) -> UsbFilesystem {
+        UsbFilesystem {
+            available: true,
+            file_index: HashMap::from([(0, FileEntry::new_root(root))]),
+            cached_model: None,
+            _inc: 1,
+        }
+    }
+
+    #[tokio::test]
+    async fn indexes_supported_models_and_nested_directories() {
+        let root = tempdir().unwrap();
+        fs::create_dir(root.path().join("prints")).await.unwrap();
+        fs::write(root.path().join("prints/layer.photon"), [1, 2, 3])
+            .await
+            .unwrap();
+        fs::write(root.path().join("model.zip"), [1, 2])
+            .await
+            .unwrap();
+        fs::write(root.path().join("notes.txt"), b"ignored")
+            .await
+            .unwrap();
+        fs::write(root.path().join("README"), b"ignored")
+            .await
+            .unwrap();
+        let mut usb = filesystem(root.path().to_owned());
+
+        let (parent, entries) = usb.dir_contents(0).await.unwrap();
+        assert_eq!(parent, 0);
+        assert_eq!(entries.len(), 2);
+        let by_name: HashMap<_, _> = entries
+            .iter()
+            .map(|id| {
+                let entry = &usb.file_index[id];
+                (entry.file_name.as_str(), entry)
+            })
+            .collect();
+        let model = by_name["model.zip"];
+        assert!(matches!(model.file_type, FileEntryType::File));
+        assert_eq!(model.file_size, 2);
+        let model_id = model.id;
+        let prints = by_name["prints"];
+        assert!(matches!(prints.file_type, FileEntryType::Dir));
+        assert_eq!(prints.parent_id, 0);
+        let prints_id = prints.id;
+
+        let (parent, children) = usb.dir_contents(prints_id).await.unwrap();
+        assert_eq!(parent, 0);
+        assert_eq!(children.len(), 1);
+        let layer = &usb.file_index[children.iter().next().unwrap()];
+        assert_eq!(layer.file_name, "layer.photon");
+        assert_eq!(layer.parent_id, prints_id);
+        assert_eq!(layer.file_size, 3);
+        assert!(usb.dir_contents(model_id).await.is_err());
+        assert!(usb.dir_contents(u16::MAX).await.is_err());
+        assert!(usb.load_fs_model(model_id).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn reinitializing_refreshes_directory_cache() {
+        let root = tempdir().unwrap();
+        let mut usb = filesystem(root.path().to_owned());
+        assert!(usb.dir_contents(0).await.unwrap().1.is_empty());
+
+        fs::write(root.path().join("added.zip"), []).await.unwrap();
+        assert!(usb.dir_contents(0).await.unwrap().1.is_empty());
+
+        usb.reinit(root.path().to_owned());
+        let (_, entries) = usb.dir_contents(0).await.unwrap();
+        let names: Vec<_> = entries
+            .iter()
+            .map(|id| usb.file_index[id].file_name.as_str())
+            .collect();
+        assert_eq!(names, ["added.zip"]);
+    }
+
+    #[tokio::test]
+    async fn old_directory_ids_cannot_be_used_after_switching_usb_roots() {
+        let root = tempdir().unwrap();
+        fs::create_dir(root.path().join("prints")).await.unwrap();
+        let mut usb = filesystem(root.path().to_owned());
+        let (_, entries) = usb.dir_contents(0).await.unwrap();
+        let id = *entries.iter().next().unwrap();
+        assert!(usb.dir_contents(id).await.is_ok());
+
+        let next = tempdir().unwrap();
+        usb.reinit(next.path().to_owned());
+        assert!(usb.dir_contents(id).await.is_err());
+        assert!(usb.dir_contents(0).await.unwrap().1.is_empty());
+    }
+
+    #[test]
+    fn file_entry_serializes_for_the_control_display() {
+        let entry = FileEntry {
+            id: 0x0102,
+            file_size: 0x04030201,
+            file_name: "café.zip".to_owned(),
+            file_type: FileEntryType::File,
+            ..Default::default()
+        };
+        let mut packet = UARTPacket::new_empty(0x42);
+        entry.serialize_to(&mut packet);
+        assert_eq!(
+            packet.payload,
+            b"\x02\x01\x00\x01\x02\x03\x04\x08\x00cafe.zip"
+        );
+    }
+}

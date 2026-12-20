@@ -137,3 +137,52 @@ pub enum UARTCommand {
     Send(UARTPacket),
     Stop,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn buffered_uart(bytes: &[u8]) -> Uart {
+        Uart {
+            _serial: None,
+            _buffer: bytes.to_vec(),
+            _packet_timer: Instant::now(),
+            _waiting_packet: false,
+            _name: String::new(),
+            _baud_rate: 0,
+        }
+    }
+
+    #[test]
+    fn extracts_fragmented_packets_after_skipping_noise() {
+        let frame = [
+            0xff, 0x55, 9, 0, b'1', b'2', b'3', b'4', b'5', b'6', b'7', b'8', b'9', 0xf4,
+        ];
+        let mut uart = buffered_uart(&[0xaa, 0xff, 0xab, 0xff]);
+        assert!(uart.try_extract_packet().unwrap().is_none());
+
+        uart._buffer.extend_from_slice(&frame[1..7]);
+        assert!(uart.try_extract_packet().unwrap().is_none());
+
+        uart._buffer.extend_from_slice(&frame[7..]);
+        uart._buffer.extend_from_slice(&frame);
+        for _ in 0..2 {
+            let packet = uart.try_extract_packet().unwrap().unwrap();
+            assert_eq!(packet.packet_id, b'1');
+            assert_eq!(packet.payload, b"23456789");
+        }
+        assert!(uart.try_extract_packet().unwrap().is_none());
+    }
+
+    #[test]
+    fn discards_a_stalled_frame_before_decoding_the_next_one() {
+        let mut uart = buffered_uart(&[0xff, 0x55, 0xff, 0x00, 0x00]);
+        assert!(uart.try_extract_packet().unwrap().is_none());
+        uart._packet_timer = Instant::now() - Duration::from_secs(1);
+        uart._buffer.extend(UARTPacket::new(0x42, &[7]).send());
+
+        let packet = uart.try_extract_packet().unwrap().unwrap();
+        assert_eq!(packet.packet_id, 0x42);
+        assert_eq!(packet.payload, [7]);
+    }
+}

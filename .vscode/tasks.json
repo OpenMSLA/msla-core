@@ -70,7 +70,7 @@
             "label": "Test",
             "detail": "Test Rust application",
             "type": "shell",
-            "command": "cargo test golden_tests -- --nocapture; cargo doc --workspace --all-features --no-deps --locked",
+            "command": "cargo test --workspace --all-features --locked",
             "group": {
                 "kind": "test",
                 "isDefault": false

@@ -179,3 +179,83 @@ impl UARTClient {
         self.pending.lock().await.clear();
     }
 }
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use futures_util::poll;
+
+    #[cfg(target_os = "linux")]
+    pub(crate) async fn reply(client: &UARTClient, id: u8, payload: &[u8]) {
+        client.handle_packet(UARTPacket::new(id, payload)).await;
+    }
+
+    pub(crate) fn client() -> (UARTClient, mpsc::Receiver<UARTCommand>) {
+        let (writer, commands) = mpsc::channel();
+        (
+            UARTClient {
+                writer: OnceLock::from(writer),
+                pending: Mutex::default(),
+            },
+            commands,
+        )
+    }
+
+    #[tokio::test]
+    async fn completes_only_on_the_matching_reply() {
+        let (client, commands) = client();
+        let mut request =
+            std::pin::pin!(client.request(UARTPacket::new(40, &[1]), Duration::from_secs(5), 0));
+        assert!(poll!(&mut request).is_pending());
+        assert!(
+            matches!(commands.try_recv().unwrap(), UARTCommand::Send(packet) if packet.packet_id == 40 && packet.payload == [1])
+        );
+
+        client.handle_packet(UARTPacket::new(43, &[9])).await;
+        assert!(poll!(&mut request).is_pending());
+        client.handle_packet(UARTPacket::new(41, &[7])).await;
+        assert_eq!(request.await.unwrap().payload, [7]);
+    }
+
+    #[tokio::test]
+    async fn timeout_sends_only_the_initial_attempt_and_allowed_retries() {
+        let (client, commands) = client();
+        let result = timeout(
+            Duration::from_secs(5),
+            client.request(UARTPacket::new_empty(62), Duration::ZERO, 2),
+        )
+        .await
+        .unwrap();
+        assert!(result.is_err());
+        let sent: Vec<_> = commands.try_iter().collect();
+        assert_eq!(sent.len(), 3);
+        assert!(
+            sent.iter().all(
+                |command| matches!(command, UARTCommand::Send(packet) if packet.packet_id == 62)
+            )
+        );
+    }
+
+    #[tokio::test]
+    async fn reset_releases_the_waiter_and_allows_a_new_request() {
+        let (client, commands) = client();
+        let mut request =
+            std::pin::pin!(client.request(UARTPacket::new_empty(62), Duration::from_secs(5), 0));
+        assert!(poll!(&mut request).is_pending());
+        commands.try_recv().unwrap();
+        client.reset_client().await;
+        assert!(
+            timeout(Duration::from_secs(1), request)
+                .await
+                .unwrap()
+                .is_err()
+        );
+
+        let mut next =
+            std::pin::pin!(client.request(UARTPacket::new_empty(62), Duration::from_secs(5), 0));
+        assert!(poll!(&mut next).is_pending());
+        commands.try_recv().unwrap();
+        client.handle_packet(UARTPacket::new(63, &[0])).await;
+        assert_eq!(next.await.unwrap().payload, [0]);
+    }
+}

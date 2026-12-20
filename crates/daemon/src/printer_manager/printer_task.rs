@@ -20,6 +20,9 @@ use tokio::{
 };
 use tracing::{debug, error, info};
 
+#[cfg(all(test, target_os = "windows"))]
+mod tests;
+
 /// Main printing task
 pub struct PrinterTask {
     printing_model: Arc<Model>,
@@ -132,6 +135,7 @@ impl PrinterTask {
                 Err(TryRecvError::Disconnected) => {
                     error!("Printer Task has lost external control!");
                     self.emergency_stop().await;
+                    self.set_error_state("Printer Task has lost external control");
 
                     return;
                 },

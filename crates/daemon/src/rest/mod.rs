@@ -13,6 +13,9 @@ use tokio::sync::{mpsc::Sender, watch::Receiver};
 
 pub mod endpoints;
 
+#[cfg(test)]
+mod tests;
+
 /// Build HTTP server
 pub fn build_rest_api(
     addr: SocketAddrV4,
