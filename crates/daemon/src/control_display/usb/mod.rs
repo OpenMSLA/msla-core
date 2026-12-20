@@ -80,17 +80,17 @@ impl DisplayUartResponse for StartUsbPrintHandler {
                 .read_u16()
                 .ok_or(anyhow!("can't parse file id"))?;
 
-            let model = UsbFilesystem::get_filesystem()
-                .ok_or(anyhow!("Fs not init"))?
-                .write()
-                .await
-                .load_fs_model(file_id)
-                .await?;
+            let fs = UsbFilesystem::get_filesystem().ok_or(anyhow!("Fs not init"))?;
+            let mut fs_write = fs.write().await;
+
+            let model = fs_write.load_fs_model(file_id).await?;
 
             context
                 .sender
                 .send(PrinterCommand::StartPrint(model))
                 .await?;
+
+            fs_write.invalidate_model_cache().await;
 
             Ok::<(), anyhow::Error>(())
         };

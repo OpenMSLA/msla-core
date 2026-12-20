@@ -2,7 +2,7 @@ use crate::types::model::Model;
 use core::fmt;
 use std::{
     error::Error,
-    sync::Arc,
+    sync::{Arc, Weak},
     time::{Duration, Instant},
 };
 
@@ -74,7 +74,7 @@ pub struct PrintingTaskMeta {
     pub current_ir_index: usize,
     pub current_ir_elapsed: Instant,
     pub total_elapsed: Instant,
-    pub model: Arc<Model>,
+    pub model: Weak<Model>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

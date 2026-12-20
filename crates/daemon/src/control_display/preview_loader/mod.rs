@@ -62,7 +62,10 @@ impl DisplayUartResponse for PrintingPreviewResponse {
             .ok_or(anyhow!("can't parse preview offset"))?;
 
         let path = match context.state.borrow().clone() {
-            PrinterState::Printing(st) | PrinterState::Paused(st) => st.model.model_preview.clone(),
+            PrinterState::Printing(st) | PrinterState::Paused(st) => match st.model.upgrade() {
+                Some(m) => m.model_preview.clone(),
+                None => anyhow::bail!("Cannot load preview: Model lost"),
+            },
             s => anyhow::bail!("Wrong printer state: {}", s.as_str()),
         };
 

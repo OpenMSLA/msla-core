@@ -141,14 +141,16 @@ async fn main() -> Result<()> {
     tokio::select! {
         r = printer.run() => if let Err(e) = r { error!("{e}") },
         _ = shutdown_notify.notified() => {
-            info!("Shutting down the server...");
+            info!("Shutting down the daemon...");
+
+            printer.shutdown().await;
+            info!("Printer manager stopped");
 
             if let Some(fs) = UsbFilesystem::get_filesystem() {
-                match fs.write().await.invalidate_model_cache().await {
-                    Ok(()) => info!("Freed model cache"),
-                    Err(e) => error!("Cannot free model cache: {e}"),
-                };
+                fs.write().await.invalidate_model_cache().await;
+                info!("Freed model cache");
             }
+
         }
     }
 

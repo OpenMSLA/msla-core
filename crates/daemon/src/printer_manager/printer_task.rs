@@ -18,7 +18,7 @@ use tokio::{
     },
     time::sleep,
 };
-use tracing::{debug, error};
+use tracing::{debug, error, info};
 
 /// Main printing task
 pub struct PrinterTask {
@@ -255,9 +255,7 @@ impl PrinterTask {
         self.state_sender.send_replace(self.state.clone());
     }
 
-    /// Blocks current task until it's resumed or aborted
-    ///
-    /// Returns `false` if aborted, and `true` if resumed
+    /// Blocks current task until it's resumed
     async fn wait_to_resume(
         &self,
         command_receiver: &mut Receiver<PrinterTaskCommand>,
@@ -283,7 +281,7 @@ impl PrinterTask {
             current_ir_index: self.current_ir_index,
             current_ir_elapsed: self.current_ir_elapsed,
             total_elapsed: self.total_elapsed,
-            model: self.printing_model.clone(),
+            model: Arc::downgrade(&self.printing_model),
         }
     }
 
@@ -306,6 +304,7 @@ impl PrinterTask {
             },
         };
 
+        info!("Print task aborted");
         self.send_current_status();
     }
 }

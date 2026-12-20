@@ -27,54 +27,59 @@ impl DisplayUartResponse for GeneralStatusResponse {
             | PrinterState::Paused(s)
             | PrinterState::Pausing(s)
             | PrinterState::Resuming(s) => {
-                let current_ir = s.model.ir.get(s.current_ir_index);
-                let est = current_ir
-                    .map(|ir| ir.estimated_remaining)
-                    .unwrap_or_default();
+                if let Some(model) = s.model.upgrade() {
+                    let current_ir = model.ir.get(s.current_ir_index);
+                    let est = current_ir
+                        .map(|ir| ir.estimated_remaining)
+                        .unwrap_or_default();
 
-                let current_ir_duration = current_ir
-                    .map(|ir| ir.calc_command_duration())
-                    .unwrap_or_default();
+                    let current_ir_duration = current_ir
+                        .map(|ir| ir.calc_command_duration())
+                        .unwrap_or_default();
 
-                match st {
-                    PrinterState::Printing(_) => p.write_u8(1),
-                    PrinterState::Paused(_) => p.write_u8(2),
-                    PrinterState::Pausing(_) => p.write_u8(7),
-                    PrinterState::Resuming(_) => p.write_u8(8),
-                    _ => unreachable!(),
-                }
+                    match st {
+                        PrinterState::Printing(_) => p.write_u8(1),
+                        PrinterState::Paused(_) => p.write_u8(2),
+                        PrinterState::Pausing(_) => p.write_u8(7),
+                        PrinterState::Resuming(_) => p.write_u8(8),
+                        _ => unreachable!(),
+                    }
 
-                // LAYERS
-                // current layer
-                p.write_u16(s.printing_layer as u16);
-                // total layers
-                p.write_u16(s.model.model_meta.total_layer_count as u16);
+                    // LAYERS
+                    // current layer
+                    p.write_u16(s.printing_layer as u16);
+                    // total layers
+                    p.write_u16(model.model_meta.total_layer_count as u16);
 
-                // IR
-                // current ir index
-                p.write_u32(s.current_ir_index as u32);
-                // total ir len
-                p.write_u32(s.model.ir.len() as u32);
+                    // IR
+                    // current ir index
+                    p.write_u32(s.current_ir_index as u32);
+                    // total ir len
+                    p.write_u32(model.ir.len() as u32);
 
-                // IR DURATION
-                // duration of current ir
-                p.write_u32(current_ir_duration.as_secs_f32() as u32);
-                // full estimated printing time
-                p.write_u32(s.model.model_meta.estimated_printing_time as u32);
-                // estimated finish time
+                    // IR DURATION
+                    // duration of current ir
+                    p.write_u32(current_ir_duration.as_secs_f32() as u32);
+                    // full estimated printing time
+                    p.write_u32(model.model_meta.estimated_printing_time as u32);
+                    // estimated finish time
 
-                if matches!(st, PrinterState::Printing(_)) {
-                    p.write_u32(
-                        est.checked_sub(s.current_ir_elapsed.elapsed())
-                            .unwrap_or_default()
-                            .as_secs() as u32,
-                    );
+                    if matches!(st, PrinterState::Printing(_)) {
+                        p.write_u32(
+                            est.checked_sub(s.current_ir_elapsed.elapsed())
+                                .unwrap_or_default()
+                                .as_secs() as u32,
+                        );
+                    } else {
+                        p.write_u32(est.as_secs() as u32);
+                    }
+
+                    // total elapsed secs
+                    p.write_u32(s.total_elapsed.elapsed().as_secs() as u32);
                 } else {
-                    p.write_u32(est.as_secs() as u32);
+                    p.write_u8(3);
+                    p.write_string("Internal core error: Model lost");
                 }
-
-                // total elapsed secs
-                p.write_u32(s.total_elapsed.elapsed().as_secs() as u32);
             },
             PrinterState::Error(e) => {
                 p.write_u8(3);

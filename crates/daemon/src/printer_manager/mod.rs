@@ -13,10 +13,13 @@ use msla_core::types::{
     printer_manager::{PrinterCommand, PrinterState, PrinterTaskCommand, PrintingError},
 };
 use std::sync::Arc;
-use tokio::sync::{
-    mpsc::{self, Receiver, Sender},
-    oneshot,
-    watch::{self, Receiver as ReceiverWatch, Sender as WatchSender},
+use tokio::{
+    sync::{
+        mpsc::{self, Receiver, Sender},
+        oneshot,
+        watch::{self, Receiver as ReceiverWatch, Sender as WatchSender},
+    },
+    task::JoinHandle,
 };
 use tracing::{error, info};
 
@@ -32,6 +35,7 @@ pub struct PrinterManager {
 
     print_task_command_transmitter: Option<Sender<PrinterTaskCommand>>,
     print_task_state_receiver: Option<ReceiverWatch<PrinterState>>,
+    print_task_handle: Option<JoinHandle<()>>,
 
     print_task_aborter: Option<oneshot::Sender<()>>,
 
@@ -57,6 +61,7 @@ impl PrinterManager {
             print_task_command_transmitter: None,
             print_task_state_receiver: None,
             print_task_aborter: None,
+            print_task_handle: None,
         }
     }
 
@@ -181,9 +186,9 @@ impl PrinterManager {
         let lcd = self.lcd_controller.clone();
 
         let mut task = PrinterTask::new(state_tx, model, per, lcd).await?;
-        tokio::spawn(async move {
+        self.print_task_handle = Some(tokio::spawn(async move {
             task.run(command_rx, abort_rx).await;
-        });
+        }));
 
         Ok(())
     }
@@ -194,6 +199,7 @@ impl PrinterManager {
         self.print_task_command_transmitter = None;
         self.print_task_state_receiver = None;
         self.print_task_aborter = None;
+        self.print_task_handle = None;
     }
 
     /// Send command into printing task
@@ -236,11 +242,20 @@ impl PrinterManager {
 
         self.set_and_send_status(state);
     }
-}
 
-impl Drop for PrinterManager {
-    fn drop(&mut self) {
-        drop(self.state_transmitter.send_replace(PrinterState::Aborted));
-        info!("Abort state sent")
+    /// Graceful shutdown
+    pub async fn shutdown(&mut self) {
+        if let Some(tx) = self.print_task_aborter.take() {
+            let _ = tx.send(());
+        }
+
+        if let Some(handle) = self.print_task_handle.take() {
+            let _ = handle.await;
+        }
+
+        self.print_task_command_transmitter = None;
+        self.print_task_state_receiver = None;
+        self.state = PrinterState::Aborted;
+        self.send_status();
     }
 }
