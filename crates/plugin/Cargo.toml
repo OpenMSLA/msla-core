@@ -1,0 +1,17 @@
+[package]
+name = "msla-plugin-system"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+libloading = "0.9.1"
+enum-iterator = "2.3.0"
+serde = { workspace = true }
+anyhow = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+
+[lints]
+workspace = true

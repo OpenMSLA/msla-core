@@ -25,6 +25,10 @@ use msla_core::{
         printer_manager::{PrinterCommand, PrinterState},
     },
 };
+use msla_plugin_system::{
+    PluginHost,
+    types::plugin_api::host::{PluginHostGreetFeature, PluginHostLifecycle},
+};
 use tokio::sync::{Notify, mpsc, watch};
 use tracing::{Level, error, info};
 
@@ -69,6 +73,15 @@ async fn main() -> Result<()> {
 
     // Global printer state
     let (state_tx, state_rx) = watch::channel(PrinterState::default());
+
+    // Load and init plugins
+    let plugin_host = PluginHost::new();
+    if let Err(e) = plugin_host.load(&config.plugins.path).await {
+        error!("Cannot load plugins: {e}")
+    }
+    plugin_host.on_load().await;
+
+    plugin_host.print_greet("AndcoolSystems".to_string()).await;
 
     // Create peripheral controller - a bridge between high-level code
     // and middle- and low-level protocol

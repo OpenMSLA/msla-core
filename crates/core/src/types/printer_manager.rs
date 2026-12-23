@@ -2,6 +2,7 @@ use crate::types::model::Model;
 use core::fmt;
 use std::{
     error::Error,
+    path::PathBuf,
     sync::{Arc, Weak},
     time::{Duration, Instant},
 };
@@ -64,6 +65,19 @@ impl PrinterState {
                 | PrinterState::Pausing(_)
                 | PrinterState::Resuming(_)
         )
+    }
+
+    /// Get model preview if possible
+    pub fn get_preview(&self) -> Option<PathBuf> {
+        match self {
+            PrinterState::Printing(m)
+            | PrinterState::Paused(m)
+            | PrinterState::Pausing(m)
+            | PrinterState::Resuming(m) => {
+                m.model.upgrade().map(|m| m.model_preview.clone()).flatten()
+            },
+            _ => None,
+        }
     }
 }
 
