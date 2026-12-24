@@ -2631,12 +2631,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "msla-plugin-macro"
+version = "0.0.18"
+dependencies = [
+ "proc-macro-crate",
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
+
+[[package]]
 name = "msla-plugin-system"
 version = "0.0.18"
 dependencies = [
  "anyhow",
  "enum-iterator",
  "libloading",
+ "msla-plugin-macro",
  "serde",
  "tokio",
  "tracing",

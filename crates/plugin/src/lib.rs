@@ -1,40 +1,16 @@
 pub mod host_plugin;
+pub mod interface;
 pub mod types;
 use std::{collections::HashMap, env::consts::DLL_EXTENSION, ffi::OsStr, path::Path, sync::Arc};
 
-use crate::{
-    host_plugin::Plugin,
-    types::{
-        plugin_api::{
-            Features,
-            PluginGreetFeature,
-            PluginInfo,
-            PluginLifecycle,
-            host::{PluginHostGreetFeature, PluginHostLifecycle},
-        },
-        string::ToABIString,
-    },
-};
-use anyhow::Result;
+use crate::host_plugin::HostPlugin;
+pub use crate::types::{plugin_api::abi_arg::AbiArg, *};
+use anyhow::{Result, anyhow};
 use tokio::{fs::read_dir, sync::RwLock};
 use tracing::{debug, error, info, warn};
 
-fn print_features(features: &[Features]) {
-    for (i, feat) in features.iter().enumerate() {
-        info!(
-            " {} {:?} feature",
-            if i == features.len() - 1 {
-                '└'
-            } else {
-                '├'
-            },
-            feat
-        )
-    }
-}
-
 pub struct PluginHost {
-    plugins: Arc<RwLock<HashMap<String, Plugin>>>,
+    plugins: Arc<RwLock<HashMap<String, HostPlugin>>>,
 }
 
 impl PluginHost {
@@ -67,7 +43,7 @@ impl PluginHost {
 
             debug!("Loading {filename}...");
 
-            let plugin = match Plugin::load(&plugins_dir_path.join(filename)) {
+            let mut plugin = match HostPlugin::load(&plugins_dir_path.join(filename)) {
                 Ok(p) => p,
                 Err(e) => {
                     error!("Cannot load plugin: {e}");
@@ -75,7 +51,10 @@ impl PluginHost {
                 },
             };
 
-            let plugin_info = plugin.get_info();
+            let mut plugin_lifecycle = plugin.interface::<Lifecycle>().ok_or(anyhow!(
+                "No plugin Lifecycle implemented in {DLL_EXTENSION}"
+            ))?;
+            let plugin_info = plugin_lifecycle.get_info();
             let plugin_id = plugin_info.plugin_id.to_string();
 
             if self.plugins.read().await.contains_key(&plugin_id) {
@@ -84,7 +63,7 @@ impl PluginHost {
             }
 
             info!("Plugin \"{}\" loaded (ver. {})", plugin_id, plugin_info.ver);
-            print_features(plugin.get_features());
+            plugin_lifecycle.on_load();
 
             self.plugins.write().await.insert(plugin_id, plugin);
         }
@@ -93,6 +72,7 @@ impl PluginHost {
     }
 }
 
+/*
 impl PluginHostLifecycle for PluginHost {
     async fn on_load(&self) {
         self.plugins
@@ -121,6 +101,7 @@ impl PluginHostGreetFeature for PluginHost {
             .write()
             .await
             .values_mut()
-            .for_each(|pl| pl.print_greet(name.as_str().to_abi_string()));
+            .for_each(|pl| pl.print_greet(name.clone()));
     }
 }
+*/

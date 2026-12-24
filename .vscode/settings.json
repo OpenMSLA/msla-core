@@ -1,20 +1,19 @@
 {
-    "files.autoSave": "afterDelay",
-    "files.autoSaveDelay": 400,
-    "cSpell.words": [
-        "addrs",
-        "iface",
-        "microsteps",
-        "msla",
-        "oneshot",
-        "reinit",
-        "serialport",
-        "uart",
-        "uarts"
-    ],
-    "rust-analyzer.procMacro.enable": true,
-    "rust-analyzer.cargo.buildScripts.enable": true,
-    "rust-analyzer.rustfmt.extraArgs": [
-        "+nightly"
-    ]
+  "files.autoSave": "afterDelay",
+  "files.autoSaveDelay": 400,
+  "cSpell.words": [
+    "addrs",
+    "iface",
+    "microsteps",
+    "msla",
+    "oneshot",
+    "reinit",
+    "serialport",
+    "uart",
+    "uarts",
+    "vtable"
+  ],
+  "rust-analyzer.procMacro.enable": true,
+  "rust-analyzer.cargo.buildScripts.enable": true,
+  "rust-analyzer.rustfmt.extraArgs": ["+nightly"]
 }

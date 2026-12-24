@@ -1,6 +1,7 @@
 use core::slice;
 
 #[repr(C)]
+#[derive(Clone, Copy)]
 /// С-ABI String representation
 pub struct ABIString {
     pub ptr: *const u8,
@@ -26,5 +27,18 @@ impl ToABIString for &str {
             ptr: self.as_ptr(),
             len: self.len(),
         }
+    }
+}
+
+#[repr(C)]
+pub struct AbiOwnedString {
+    pub ptr: *mut u8,
+    pub len: usize,
+    pub free: unsafe extern "C" fn(*mut u8, usize),
+}
+
+impl Drop for AbiOwnedString {
+    fn drop(&mut self) {
+        unsafe { (self.free)(self.ptr, self.len) }
     }
 }

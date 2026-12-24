@@ -12,6 +12,7 @@ serde = { workspace = true }
 anyhow = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }
+msla-plugin-macro = { path = "./plugin_macro" }
 
 [lints]
 workspace = true

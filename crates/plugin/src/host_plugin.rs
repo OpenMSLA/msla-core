@@ -1,39 +1,22 @@
+use crate::interface::{Feature, Interface};
 use anyhow::{Result, anyhow};
-use enum_iterator::all;
 use libloading::Library;
-use std::{env::consts::DLL_EXTENSION, path::Path};
-
-use crate::types::{
-    plugin_api::{
-        Features,
-        PluginGreetFeature,
-        PluginInfo,
-        PluginLifecycle,
-        v_table::{CreatePluginFunctionType, PluginVTable},
-    },
-    string::ABIString,
+use std::{
+    any::{Any, TypeId},
+    collections::HashMap,
+    env::consts::DLL_EXTENSION,
+    os::raw::c_void,
+    path::Path,
 };
 
-pub struct Plugin {
-    plugin_v_table: PluginVTable,
-
-    /// List of allowed features
-    features: Vec<Features>,
-
-    _lib: Library,
+pub struct HostPlugin {
+    instance: *mut c_void,
+    vtables: HashMap<TypeId, Box<dyn Any>>,
+    _lib: libloading::Library,
 }
 
-impl Plugin {
-    /// Returns a vector, containing all allowed features in this plugin
-    fn get_features_from_v_table(v_table: &PluginVTable) -> Vec<Features> {
-        all::<Features>()
-            .filter(|feat| match feat {
-                Features::Greet => !v_table.features.greet.is_null(),
-            })
-            .collect()
-    }
-
-    /// Load new Plugin from path
+impl HostPlugin {
+    /// Load plugin from .dll/.so
     pub fn load(path: &Path) -> Result<Self> {
         let filename = path
             .file_name()
@@ -44,8 +27,8 @@ impl Plugin {
         let lib =
             unsafe { Library::new(path).map_err(|e| anyhow!("Cannot load {filename}: {e}"))? };
 
-        let symbol = unsafe {
-            lib.get::<CreatePluginFunctionType>(b"create_plugin")
+        let create_plugin = unsafe {
+            lib.get::<unsafe extern "C" fn() -> *mut std::ffi::c_void>(b"create_plugin")
                 .map_err(|e| {
                     anyhow!(
                         "Cannot get 'create_plugin' function inside {filename}. \
@@ -54,55 +37,34 @@ impl Plugin {
                 })?
         };
 
-        let v_table = symbol();
-
         Ok(Self {
-            features: Self::get_features_from_v_table(&v_table),
-            plugin_v_table: v_table,
+            instance: unsafe { create_plugin() },
+            vtables: HashMap::new(),
             _lib: lib,
         })
     }
 
-    /// Returns a slice of allowed features
-    pub fn get_features(&self) -> &[Features] {
-        &self.features
-    }
-}
+    /// Get loaded vtable or load if not loaded
+    fn get_vtable<T: Feature>(&mut self) -> Option<&T::VTable> {
+        let type_id = TypeId::of::<T>();
 
-impl PluginLifecycle for Plugin {
-    fn on_load(&mut self) {
-        unsafe { (self.plugin_v_table.lifecycle.on_load)(self.plugin_v_table.instance) }
-    }
+        if !self.vtables.contains_key(&type_id) {
+            let vtable_fn: libloading::Symbol<'_, unsafe extern "C" fn() -> T::VTable> =
+                unsafe { self._lib.get(T::SYMBOL).ok()? };
 
-    fn on_unload(&mut self) {
-        unsafe { (self.plugin_v_table.lifecycle.on_unload)(self.plugin_v_table.instance) }
-    }
-
-    fn get_info(&self) -> PluginInfo {
-        unsafe { (self.plugin_v_table.lifecycle.get_info)(self.plugin_v_table.instance) }
-    }
-}
-
-macro_rules! check_feature {
-    ($this:ident, $v:path, $fallback:expr) => {
-        if !$this.features.contains(&$v) {
-            return $fallback;
+            let vtable = Box::new(unsafe { vtable_fn() });
+            self.vtables.insert(type_id, vtable);
         }
-    };
-}
 
-impl PluginGreetFeature for Plugin {
-    fn print_greet(&mut self, name: ABIString) {
-        check_feature!(self, Features::Greet, ());
-        unsafe {
-            ((*self.plugin_v_table.features.greet).print_greet)(self.plugin_v_table.instance, name)
-        }
+        self.vtables.get(&type_id)?.downcast_ref::<T::VTable>()
     }
-}
 
-impl Drop for Plugin {
-    fn drop(&mut self) {
-        self.on_unload();
-        unsafe { (self.plugin_v_table.lifecycle.destroy)(self.plugin_v_table.instance) };
+    /// Get the plugin feature interface
+    ///
+    /// e.g. plugin.interface::<Greet>().print_greet();
+    pub fn interface<T: Feature>(&mut self) -> Option<Interface<'_, T>> {
+        let instance = self.instance;
+        let vtable = self.get_vtable::<T>()? as *const T::VTable;
+        Some(Interface::new(instance, unsafe { &*vtable }))
     }
 }

@@ -6,7 +6,7 @@ repository = ""
 
 [workspace]
 resolver = "3"
-members = ["crates/*"]
+members = ["crates/*", "crates/plugin/plugin_macro"]
 
 [workspace.lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(docsrs_dep)'] }

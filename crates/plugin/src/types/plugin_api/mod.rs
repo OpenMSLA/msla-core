@@ -1,18 +1,20 @@
 use crate::types::string::ABIString;
 use enum_iterator::Sequence;
+use msla_plugin_macro::{Abi, plugin_feat_internal};
 use serde::Deserialize;
 
+pub mod abi_arg;
 pub mod host;
-pub mod v_table;
 
 #[repr(C)]
-#[derive(Deserialize, Clone, Debug)]
+#[derive(Deserialize, Clone, Copy, Debug)]
 pub enum PluginType {
     LCD,
     Network,
 }
 
 #[repr(C)]
+#[derive(Clone, Copy, Abi)]
 pub struct PluginInfo {
     /// Plugin version (as increment)
     pub ver: u16,
@@ -27,6 +29,7 @@ pub struct PluginInfo {
 /// Main plugin lifecycle trait
 ///
 /// Should be implemented in every plugin
+#[plugin_feat_internal(main)]
 pub trait PluginLifecycle {
     /// Called once on plugin loaded
     fn on_load(&mut self);
@@ -44,7 +47,12 @@ pub enum Features {
     Greet,
 }
 
-pub trait PluginGreetFeature {
+#[plugin_feat_internal(greet)]
+pub trait PluginGreet<'a> {
     /// Prints test plugin greet
-    fn print_greet(&mut self, name: ABIString);
+    fn print_greet(&mut self, name: String);
+
+    fn print_number(&self, n: u8);
+
+    fn return_str(&self) -> String;
 }
