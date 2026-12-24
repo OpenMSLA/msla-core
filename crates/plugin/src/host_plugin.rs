@@ -1,4 +1,7 @@
-use crate::interface::{Feature, Interface};
+use crate::{
+    Lifecycle,
+    interface::{Feature, Interface},
+};
 use anyhow::{Result, anyhow};
 use libloading::Library;
 use std::{
@@ -8,6 +11,7 @@ use std::{
     os::raw::c_void,
     path::Path,
 };
+use tracing::error;
 
 pub struct HostPlugin {
     instance: *mut c_void,
@@ -66,5 +70,25 @@ impl HostPlugin {
         let instance = self.instance;
         let vtable = self.get_vtable::<T>()? as *const T::VTable;
         Some(Interface::new(instance, unsafe { &*vtable }))
+    }
+}
+
+impl Drop for HostPlugin {
+    fn drop(&mut self) {
+        if let Some(mut lc) = self.interface::<Lifecycle>() {
+            lc.on_unload();
+        }
+
+        match unsafe {
+            self._lib
+                .get::<unsafe extern "C" fn(*mut std::ffi::c_void) -> *mut std::ffi::c_void>(
+                    b"destroy_plugin",
+                )
+        } {
+            Ok(destroy_plugin) => unsafe {
+                destroy_plugin(self.instance);
+            },
+            Err(e) => error!("Cannot get destroy_plugin method: {e}"),
+        }
     }
 }
