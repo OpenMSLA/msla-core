@@ -178,8 +178,8 @@ pub fn plugin(_attr: TokenStream, item: TokenStream) -> TokenStream {
                         match &impl_item_fn.sig.output {
                             ReturnType::Default => (parse_quote!(()), parse_quote!(#ret)),
                             ReturnType::Type(_, ty) => (
-                                parse_quote!(<#ty as #sdk::types::plugin_api::abi_arg::AbiReturn>::Wire),
-                                parse_quote!(<#ty as #sdk::types::plugin_api::abi_arg::AbiReturn>::into_wire(#ret) ),
+                                parse_quote!(<#ty as #sdk::types::plugin_api::abi_types::abi_arg::AbiReturn>::Wire),
+                                parse_quote!(<#ty as #sdk::types::plugin_api::abi_types::abi_arg::AbiReturn>::into_wire(#ret) ),
                             ),
                         };
 
@@ -286,8 +286,8 @@ pub fn plugin_feat_internal(attr: TokenStream, item: TokenStream) -> TokenStream
                 {
                     ReturnType::Default => (parse_quote!(()), parse_quote!(#ret)),
                     ReturnType::Type(_, ty) => (
-                        parse_quote!(<#ty as #sdk::types::plugin_api::abi_arg::AbiReturn>::Wire),
-                        parse_quote!(unsafe { <#ty as #sdk::types::plugin_api::abi_arg::AbiReturn>::from_wire(#ret) }),
+                        parse_quote!(<#ty as #sdk::types::plugin_api::abi_types::abi_arg::AbiReturn>::Wire),
+                        parse_quote!(unsafe { <#ty as #sdk::types::plugin_api::abi_types::abi_arg::AbiReturn>::from_wire(#ret) }),
                     ),
                 };
 
@@ -370,7 +370,7 @@ pub fn derive_abi(item: TokenStream) -> TokenStream {
             }
         }
 
-        unsafe impl #impl_generics #sdk::types::plugin_api::abi_arg::AbiValue for #name #ty_generics #where_clause {}
+        unsafe impl #impl_generics #sdk::types::plugin_api::abi_types::abi_arg::AbiValue for #name #ty_generics #where_clause {}
     }
     .into()
 }

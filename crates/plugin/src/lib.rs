@@ -4,7 +4,7 @@ pub mod types;
 use std::{collections::HashMap, env::consts::DLL_EXTENSION, ffi::OsStr, path::Path, sync::Arc};
 
 use crate::host_plugin::HostPlugin;
-pub use crate::types::{plugin_api::abi_arg::AbiArg, *};
+pub use crate::types::{plugin_api::abi_types::abi_arg::AbiArg, *};
 use anyhow::{Result, anyhow};
 use tokio::{fs::read_dir, sync::RwLock};
 use tracing::{debug, error, info, warn};
@@ -64,6 +64,10 @@ impl PluginHost {
 
             info!("Plugin \"{}\" loaded (ver. {})", plugin_id, plugin_info.ver);
             plugin_lifecycle.on_load();
+
+            let interface_greet = plugin.interface::<Greet>().unwrap();
+            println!("{:?}", interface_greet.return_ok());
+            println!("{:?}", interface_greet.return_err());
 
             self.plugins.write().await.insert(plugin_id, plugin);
         }

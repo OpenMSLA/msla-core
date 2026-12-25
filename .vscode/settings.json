@@ -11,7 +11,8 @@
     "serialport",
     "uart",
     "uarts",
-    "vtable"
+    "vtable",
+    "vtables"
   ],
   "rust-analyzer.procMacro.enable": true,
   "rust-analyzer.cargo.buildScripts.enable": true,

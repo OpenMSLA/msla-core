@@ -1,6 +1,7 @@
-use crate::{
-    string::AbiOwnedString,
-    types::string::{ABIString, ToABIString},
+use crate::abi_types::{
+    error::{AbiPluginError, PluginError},
+    result::AbiResult,
+    string::{ABIString, AbiOwnedString, ToABIString},
 };
 use std::slice;
 
@@ -68,9 +69,10 @@ macro_rules! impl_abi_arg {
 }
 
 impl_abi_arg!(
-    u8, u16, u32, u64, u128, i8, i16, i32, i64, i128, f32, f64, bool,
+    u8, u16, u32, u64, u128, i8, i16, i32, i64, i128, f32, f64, bool, ()
 );
 
+/// C represented Return type
 pub unsafe trait AbiReturn {
     type Wire;
 
@@ -91,6 +93,11 @@ unsafe impl<T: AbiValue> AbiReturn for T {
     }
 }
 
+/// Returned string should own the value for prevent default drop behavior
+/// Internal edge type takes an ownership of string and disables automatic drop
+///
+/// After AbiOwnedString runs out of scope drop implementation calls a dll callback
+/// that frees the string memory inside DLL
 unsafe impl AbiReturn for String {
     type Wire = AbiOwnedString;
 
@@ -113,5 +120,42 @@ unsafe impl AbiReturn for String {
     unsafe fn from_wire(wire: Self::Wire) -> Self {
         let bytes = unsafe { core::slice::from_raw_parts(wire.ptr, wire.len) };
         String::from_utf8_lossy(bytes).into_owned()
+    }
+}
+
+/// Abi-compatible result API
+unsafe impl<T: AbiReturn, E: AbiReturn> AbiReturn for Result<T, E> {
+    type Wire = AbiResult<T::Wire, E::Wire>;
+
+    fn into_wire(self) -> Self::Wire {
+        match self {
+            Ok(value) => AbiResult::Ok(T::into_wire(value)),
+            Err(error) => AbiResult::Err(E::into_wire(error)),
+        }
+    }
+
+    unsafe fn from_wire(wire: Self::Wire) -> Self {
+        match wire {
+            AbiResult::Ok(value) => Ok(unsafe { T::from_wire(value) }),
+            AbiResult::Err(error) => Err(unsafe { E::from_wire(error) }),
+        }
+    }
+}
+
+unsafe impl AbiReturn for PluginError {
+    type Wire = AbiPluginError;
+
+    fn into_wire(self) -> Self::Wire {
+        AbiPluginError {
+            message: String::into_wire(self.message),
+            kind: self.kind,
+        }
+    }
+
+    unsafe fn from_wire(wire: Self::Wire) -> Self {
+        PluginError::new(
+            unsafe { <String as AbiReturn>::from_wire(wire.message) },
+            wire.kind,
+        )
     }
 }
