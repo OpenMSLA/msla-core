@@ -1,5 +1,6 @@
 use crate::{
     Lifecycle,
+    abi_types::AbiFeatureList,
     interface::{Feature, Interface},
 };
 use anyhow::{Result, anyhow};
@@ -10,12 +11,19 @@ use std::{
     env::consts::DLL_EXTENSION,
     os::raw::c_void,
     path::Path,
+    slice,
+    str::Utf8Error,
 };
 use tracing::error;
 
+pub enum VTableState {
+    Loaded(Box<dyn Any>),
+    Unavailable,
+}
+
 pub struct HostPlugin {
     instance: *mut c_void,
-    vtables: HashMap<TypeId, Box<dyn Any>>,
+    vtables: HashMap<TypeId, VTableState>,
     _lib: libloading::Library,
 }
 
@@ -53,23 +61,60 @@ impl HostPlugin {
         let type_id = TypeId::of::<T>();
 
         if !self.vtables.contains_key(&type_id) {
-            let vtable_fn: libloading::Symbol<'_, unsafe extern "C" fn() -> T::VTable> =
-                unsafe { self._lib.get(T::SYMBOL).ok()? };
+            let vtable = match unsafe {
+                self._lib
+                    .get::<libloading::Symbol<'_, unsafe extern "C" fn() -> T::VTable>>(T::SYMBOL)
+            } {
+                Ok(vtable_fn) => VTableState::Loaded(Box::new(unsafe { vtable_fn() })),
+                Err(_) => VTableState::Unavailable,
+            };
 
-            let vtable = Box::new(unsafe { vtable_fn() });
             self.vtables.insert(type_id, vtable);
         }
 
-        self.vtables.get(&type_id)?.downcast_ref::<T::VTable>()
+        match self.vtables.get(&type_id) {
+            Some(VTableState::Loaded(v)) => v.downcast_ref::<T::VTable>(),
+            Some(VTableState::Unavailable) => None,
+            None => unreachable!(),
+        }
     }
 
     /// Get the plugin feature interface
     ///
     /// e.g. plugin.interface::<Greet>().print_greet();
     pub fn interface<T: Feature>(&mut self) -> Option<Interface<'_, T>> {
-        let instance = self.instance;
         let vtable = self.get_vtable::<T>()? as *const T::VTable;
-        Some(Interface::new(instance, unsafe { &*vtable }))
+        Some(Interface::new(self.instance, unsafe { &*vtable }))
+    }
+
+    /// Returns list of plugin feature interface
+    pub fn get_features(&self) -> Result<Vec<String>> {
+        let plugin_features = unsafe {
+            self._lib
+                .get::<libloading::Symbol<'_, unsafe extern "C" fn() -> AbiFeatureList>>(
+                    b"plugin_features",
+                )
+        }?;
+
+        let abi_features = unsafe { plugin_features() };
+
+        if abi_features.len == 0 {
+            return Ok(Vec::new());
+        }
+
+        let entries = unsafe { slice::from_raw_parts(abi_features.ptr, abi_features.len) };
+        entries
+            .iter()
+            .map(|entry| {
+                if entry.len == 0 {
+                    return Ok(String::new());
+                }
+
+                let bytes = unsafe { slice::from_raw_parts(entry.ptr, entry.len) };
+                str::from_utf8(bytes).map(str::to_owned)
+            })
+            .collect::<Result<Vec<String>, Utf8Error>>()
+            .map_err(|e| anyhow!("Cannot parse features list: {e}"))
     }
 }
 

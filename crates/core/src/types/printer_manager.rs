@@ -73,9 +73,7 @@ impl PrinterState {
             PrinterState::Printing(m)
             | PrinterState::Paused(m)
             | PrinterState::Pausing(m)
-            | PrinterState::Resuming(m) => {
-                m.model.upgrade().map(|m| m.model_preview.clone()).flatten()
-            },
+            | PrinterState::Resuming(m) => m.model.upgrade().and_then(|m| m.model_preview.clone()),
             _ => None,
         }
     }

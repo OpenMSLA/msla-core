@@ -1,6 +1,5 @@
 use crate::abi_types::abi_arg::AbiReturn;
 
-
 #[repr(C)]
 /// C-represented result value
 ///
@@ -19,6 +18,7 @@ impl<T: AbiReturn, E: AbiReturn> From<Result<T, E>> for AbiResult<T, E> {
     }
 }
 
+#[allow(clippy::from_over_into)]
 impl<T: AbiReturn, E: AbiReturn> Into<Result<T, E>> for AbiResult<T, E> {
     fn into(self) -> Result<T, E> {
         match self {

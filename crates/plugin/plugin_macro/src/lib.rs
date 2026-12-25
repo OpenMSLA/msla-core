@@ -79,22 +79,19 @@ pub fn plugin(_attr: TokenStream, item: TokenStream) -> TokenStream {
     let mut struct_name: Option<Box<syn::Type>> = None;
 
     for field in &mut content.1 {
-        match field {
-            syn::Item::Impl(item_impl) => {
-                let feat_attr: Option<Ident> = match find_impl_attr(item_impl) {
-                    Ok(feat_attr) => feat_attr,
-                    Err(error) => return error.into_compile_error().into(),
-                };
+        if let syn::Item::Impl(item_impl) = field {
+            let feat_attr: Option<Ident> = match find_impl_attr(item_impl) {
+                Ok(feat_attr) => feat_attr,
+                Err(error) => return error.into_compile_error().into(),
+            };
 
-                if let Some(feat_ident) = feat_attr {
-                    if feat_ident.eq("main") {
-                        main_found = true;
-                    }
-                    struct_name = Some(item_impl.self_ty.clone());
-                    features.insert(feat_ident, item_impl.clone());
+            if let Some(feat_ident) = feat_attr {
+                if feat_ident.eq("main") {
+                    main_found = true;
                 }
-            },
-            _ => {},
+                struct_name = Some(item_impl.self_ty.clone());
+                features.insert(feat_ident, item_impl.clone());
+            }
         }
     }
 
@@ -132,65 +129,62 @@ pub fn plugin(_attr: TokenStream, item: TokenStream) -> TokenStream {
     let mut wrapper_functions = Vec::new();
     let mut export_functions: Vec<Item> = Vec::new();
 
-    for (feat_name, feature_impl) in features {
+    for (feat_name, feature_impl) in &features {
         let mut methods = HashMap::new();
         for impl_item in &feature_impl.items {
-            match impl_item {
-                syn::ImplItem::Fn(impl_item_fn) => {
-                    let base_ident = &impl_item_fn.sig.ident;
-                    let ident = format_ident!("{base_ident}_{feat_name}_wrapper");
-                    let mut inputs: Vec<proc_macro2::TokenStream> = Vec::new();
-                    let mut inputs_body_cast: Vec<proc_macro2::TokenStream> = Vec::new();
-                    let mut mutable_instance = false;
+            if let syn::ImplItem::Fn(impl_item_fn) = impl_item {
+                let base_ident = &impl_item_fn.sig.ident;
+                let ident = format_ident!("{base_ident}_{feat_name}_wrapper");
+                let mut inputs: Vec<proc_macro2::TokenStream> = Vec::new();
+                let mut inputs_body_cast: Vec<proc_macro2::TokenStream> = Vec::new();
+                let mut mutable_instance = false;
 
-                    for arg in impl_item_fn.sig.inputs.iter() {
-                        match arg {
-                            // Self branch
-                            syn::FnArg::Receiver(rec) => {
-                                mutable_instance =
-                                    matches!(&rec.kind, ReceiverKind::Reference(_, _, Some(_)));
-                                inputs.push(if mutable_instance {
-                                    quote! {ptr: *mut std::ffi::c_void}
-                                } else {
-                                    quote! {ptr: *const std::ffi::c_void}
-                                });
-                            },
-                            // Args
-                            syn::FnArg::Typed(pat_type) => {
-                                let name = &pat_type.pat;
-                                let ty = &pat_type.ty;
+                for arg in impl_item_fn.sig.inputs.iter() {
+                    match arg {
+                        // Self branch
+                        syn::FnArg::Receiver(rec) => {
+                            mutable_instance =
+                                matches!(&rec.kind, ReceiverKind::Reference(_, _, Some(_)));
+                            inputs.push(if mutable_instance {
+                                quote! {ptr: *mut std::ffi::c_void}
+                            } else {
+                                quote! {ptr: *const std::ffi::c_void}
+                            });
+                        },
+                        // Args
+                        syn::FnArg::Typed(pat_type) => {
+                            let name = &pat_type.pat;
+                            let ty = &pat_type.ty;
 
-                                inputs.push(quote! {#name: <#ty as #sdk::AbiArg>::Wire});
-                                inputs_body_cast
-                                    .push(quote! { unsafe { #sdk::AbiArg::from_wire(#name) } });
-                            },
-                        }
+                            inputs.push(quote! {#name: <#ty as #sdk::AbiArg>::Wire});
+                            inputs_body_cast
+                                .push(quote! { unsafe { #sdk::AbiArg::from_wire(#name) } });
+                        },
                     }
+                }
 
-                    let instance_cast = if mutable_instance {
-                        quote! {unsafe {&mut *(ptr as *mut #struct_name)}}
-                    } else {
-                        quote! {unsafe {&*(ptr as *const #struct_name)}}
+                let instance_cast = if mutable_instance {
+                    quote! {unsafe {&mut *(ptr as *mut #struct_name)}}
+                } else {
+                    quote! {unsafe {&*(ptr as *const #struct_name)}}
+                };
+
+                let ret = quote! { #instance_cast.#base_ident(#(#inputs_body_cast),*) };
+                let (return_type, returns): (syn::Type, proc_macro2::TokenStream) =
+                    match &impl_item_fn.sig.output {
+                        ReturnType::Default => (parse_quote!(()), parse_quote!(#ret)),
+                        ReturnType::Type(_, ty) => (
+                            parse_quote!(<#ty as #sdk::types::plugin_api::abi_types::abi_arg::AbiReturn>::Wire),
+                            parse_quote!(<#ty as #sdk::types::plugin_api::abi_types::abi_arg::AbiReturn>::into_wire(#ret) ),
+                        ),
                     };
 
-                    let ret = quote! { #instance_cast.#base_ident(#(#inputs_body_cast),*) };
-                    let (return_type, returns): (syn::Type, proc_macro2::TokenStream) =
-                        match &impl_item_fn.sig.output {
-                            ReturnType::Default => (parse_quote!(()), parse_quote!(#ret)),
-                            ReturnType::Type(_, ty) => (
-                                parse_quote!(<#ty as #sdk::types::plugin_api::abi_types::abi_arg::AbiReturn>::Wire),
-                                parse_quote!(<#ty as #sdk::types::plugin_api::abi_types::abi_arg::AbiReturn>::into_wire(#ret) ),
-                            ),
-                        };
-
-                    wrapper_functions.push(parse_quote! {
-                        unsafe extern "C" fn #ident(#(#inputs),*) -> #return_type {
-                            #returns
-                        }
-                    });
-                    methods.insert(base_ident, ident);
-                },
-                _ => {},
+                wrapper_functions.push(parse_quote! {
+                    unsafe extern "C" fn #ident(#(#inputs),*) -> #return_type {
+                        #returns
+                    }
+                });
+                methods.insert(base_ident, ident);
             }
         }
 
@@ -227,6 +221,30 @@ pub fn plugin(_attr: TokenStream, item: TokenStream) -> TokenStream {
         }
     });
 
+    let features_export: Vec<proc_macro2::TokenStream> = features
+        .keys()
+        .map(|feat| {
+            let symbol_bytes = LitByteStr::new(feat.to_string().as_bytes(), feat.span());
+            quote! {
+                #sdk::types::plugin_api::abi_types::string::ABIString {
+                    ptr: #symbol_bytes.as_ptr(), len: #symbol_bytes.len()
+                }
+            }
+        })
+        .collect();
+
+    content.1.push(parse_quote! {
+        #[unsafe(no_mangle)]
+        unsafe extern "C" fn plugin_features() -> #sdk::types::plugin_api::abi_types::AbiFeatureList {
+            const FEATURES: &[#sdk::types::plugin_api::abi_types::string::ABIString] = &[#(#features_export),*];
+
+            #sdk::types::plugin_api::abi_types::AbiFeatureList {
+                ptr: FEATURES.as_ptr(),
+                len: FEATURES.len(),
+            }
+        }
+    });
+
     quote::quote!(#input).into()
 }
 
@@ -243,67 +261,91 @@ pub fn plugin_feat_internal(attr: TokenStream, item: TokenStream) -> TokenStream
 
     let mut vtable_methods = Vec::new();
     let mut iface_methods = Vec::new();
+    let mut host_iface_methods = Vec::new();
     for child in &item_trait.items {
-        match child {
-            TraitItem::Fn(f) => {
-                let ident = &f.sig.ident;
-                let mut inputs_vtable = Vec::new();
-                let mut inputs_iface_impl = Vec::new();
-                let mut inputs_iface_impl_args = Vec::new();
+        if let TraitItem::Fn(f) = child {
+            let ident = &f.sig.ident;
+            let mut inputs_vtable = Vec::new();
+            let mut inputs_iface_impl = Vec::new();
+            let mut inputs_iface_impl_args = Vec::new();
+            let mut feat_call_args = Vec::new();
+            let mut mut_closure_host_call = quote! {};
 
-                for input in f.sig.inputs.iter() {
-                    match input {
-                        // Self branch
-                        syn::FnArg::Receiver(rec) => {
-                            let mutability =
-                                matches!(&rec.kind, ReceiverKind::Reference(_, _, Some(_)));
-                            let (s, s_iface) = if mutability {
-                                (quote! {*mut std::ffi::c_void}, quote! {&mut self})
-                            } else {
-                                (quote! {*const std::ffi::c_void}, quote! {&self})
-                            };
+            for input in f.sig.inputs.iter() {
+                match input {
+                    // Self branch
+                    syn::FnArg::Receiver(rec) => {
+                        let mutability =
+                            matches!(&rec.kind, ReceiverKind::Reference(_, _, Some(_)));
+                        let (s, s_iface) = if mutability {
+                            mut_closure_host_call = quote! {mut};
+                            (quote! {*mut std::ffi::c_void}, quote! {&mut self})
+                        } else {
+                            (quote! {*const std::ffi::c_void}, quote! {&self})
+                        };
 
-                            inputs_vtable.push(s);
-                            inputs_iface_impl.push(s_iface);
-                        },
-                        // Args
-                        syn::FnArg::Typed(pat_type) => {
-                            let name = &pat_type.pat;
-                            let ty = &pat_type.ty;
+                        inputs_vtable.push(s);
+                        inputs_iface_impl.push(s_iface);
+                    },
+                    // Args
+                    syn::FnArg::Typed(pat_type) => {
+                        let name = &pat_type.pat;
+                        let ty = &pat_type.ty;
 
-                            inputs_vtable.push(quote! {#name: <#ty as #sdk::AbiArg>::Wire});
-                            inputs_iface_impl.push(quote! {#name: #ty});
-                            inputs_iface_impl_args
-                                .push(quote! {<#ty as #sdk::AbiArg>::as_wire(&#name)});
-                        },
-                    }
+                        inputs_vtable.push(quote! {#name: <#ty as #sdk::AbiArg>::Wire});
+                        inputs_iface_impl.push(quote! {#name: #ty});
+                        inputs_iface_impl_args
+                            .push(quote! {<#ty as #sdk::AbiArg>::as_wire(&#name)});
+                        feat_call_args.push(quote! { #name });
+                    },
                 }
+            }
 
-                let ret = quote! {unsafe { (self.vtable.#ident)(self.instance, #(#inputs_iface_impl_args),*)}};
-                let (return_type, returns): (syn::Type, proc_macro2::TokenStream) = match &f
-                    .sig
-                    .output
-                {
-                    ReturnType::Default => (parse_quote!(()), parse_quote!(#ret)),
-                    ReturnType::Type(_, ty) => (
-                        parse_quote!(<#ty as #sdk::types::plugin_api::abi_types::abi_arg::AbiReturn>::Wire),
-                        parse_quote!(unsafe { <#ty as #sdk::types::plugin_api::abi_types::abi_arg::AbiReturn>::from_wire(#ret) }),
-                    ),
-                };
+            let ret = quote! {unsafe { (self.vtable.#ident)(self.instance, #(#inputs_iface_impl_args),*)}};
+            let (return_type, returns, bare_return): (
+                syn::Type,
+                proc_macro2::TokenStream,
+                syn::Type,
+            ) = match &f.sig.output {
+                ReturnType::Default => (parse_quote!(()), parse_quote!(#ret), parse_quote!(())),
+                ReturnType::Type(_, ty) => (
+                    parse_quote!(<#ty as #sdk::types::plugin_api::abi_types::abi_arg::AbiReturn>::Wire),
+                    parse_quote!(unsafe { <#ty as #sdk::types::plugin_api::abi_types::abi_arg::AbiReturn>::from_wire(#ret) }),
+                    parse_quote!(#ty),
+                ),
+            };
 
-                let rt = &f.sig.output;
+            let rt = &f.sig.output;
 
-                vtable_methods.push(quote! {
-                    pub #ident: unsafe extern "C" fn(#(#inputs_vtable),*) -> #return_type
-                });
+            vtable_methods.push(quote! {
+                pub #ident: unsafe extern "C" fn(#(#inputs_vtable),*) -> #return_type
+            });
 
-                iface_methods.push(quote! {
-                    pub fn #ident(#(#inputs_iface_impl),*) #rt {
-                        #returns
+            iface_methods.push(quote! {
+                pub fn #ident(#(#inputs_iface_impl),*) #rt {
+                    #returns
+                }
+            });
+
+            // All plugins call
+            let host_iface_all_name = format_ident!("{ident}_all");
+            host_iface_methods.push(quote! {
+                    pub async fn #host_iface_all_name(#(#inputs_iface_impl),*) ->
+                    Vec<(String, Result<#bare_return, #sdk::host_interface::HostCallError>)> {
+                        self.call_all(move |#mut_closure_host_call feat| feat.#ident(#(#feat_call_args),*)).await
                     }
                 });
-            },
-            _ => {},
+
+            // Single call
+            let host_iface_all_name = format_ident!("{ident}_single");
+            let mut inputs_host_iface_impl = inputs_iface_impl.clone();
+            inputs_host_iface_impl.insert(1, quote! {plugin_id: &str});
+            host_iface_methods.push(quote! {
+                    pub async fn #host_iface_all_name(#(#inputs_host_iface_impl),*) ->
+                    Result<#bare_return, #sdk::host_interface::HostCallError> {
+                        self.call_one(&plugin_id, move |#mut_closure_host_call feat| feat.#ident(#(#feat_call_args),*)).await
+                    }
+                });
         }
     }
 
@@ -345,6 +387,10 @@ pub fn plugin_feat_internal(attr: TokenStream, item: TokenStream) -> TokenStream
         impl #sdk::interface::Interface<'_, #binding_struct_name> {
             #(#iface_methods)*
         }
+
+        impl #sdk::host_interface::PluginHostInterface<#binding_struct_name> {
+            #(#host_iface_methods)*
+        }
     }
     .into()
 }
@@ -371,6 +417,77 @@ pub fn derive_abi(item: TokenStream) -> TokenStream {
         }
 
         unsafe impl #impl_generics #sdk::types::plugin_api::abi_types::abi_arg::AbiValue for #name #ty_generics #where_clause {}
+    }
+    .into()
+}
+
+#[proc_macro_derive(AbiReturn)]
+pub fn derive_abi_return(item: TokenStream) -> TokenStream {
+    let input = parse_macro_input!(item as DeriveInput);
+
+    let syn::Data::Struct(data) = &input.data else {
+        return syn::Error::new_spanned(&input.ident, "AbiReturn requires a struct")
+            .into_compile_error()
+            .into();
+    };
+
+    let syn::Fields::Named(fields) = &data.fields else {
+        return syn::Error::new_spanned(&data.fields, "AbiReturn requires named fields")
+            .into_compile_error()
+            .into();
+    };
+
+    let sdk = get_sdk_path();
+    let abi_return = quote!(#sdk::types::plugin_api::abi_types::abi_arg::AbiReturn);
+    let name = &input.ident;
+    let vis = &input.vis;
+    let wire_name = format_ident!("{name}Wire");
+
+    let mut wire_fields = Vec::new();
+    let mut encode_fields = Vec::new();
+    let mut decode_fields = Vec::new();
+
+    for field in &fields.named {
+        let field_name = field.ident.as_ref().expect("named field");
+        let ty = &field.ty;
+
+        wire_fields.push(quote! {
+            #field_name: <#ty as #abi_return>::Wire
+        });
+
+        encode_fields.push(quote! {
+            #field_name: <#ty as #abi_return>::into_wire(self.#field_name)
+        });
+
+        decode_fields.push(quote! {
+            #field_name: unsafe {
+                <#ty as #abi_return>::from_wire(wire.#field_name)
+            }
+        });
+    }
+
+    quote! {
+        #[doc(hidden)]
+        #[repr(C)]
+        #vis struct #wire_name {
+            #(#wire_fields,)*
+        }
+
+        unsafe impl #abi_return for #name {
+            type Wire = #wire_name;
+
+            fn into_wire(self) -> Self::Wire {
+                #wire_name {
+                    #(#encode_fields,)*
+                }
+            }
+
+            unsafe fn from_wire(wire: Self::Wire) -> Self {
+                Self {
+                    #(#decode_fields,)*
+                }
+            }
+        }
     }
     .into()
 }

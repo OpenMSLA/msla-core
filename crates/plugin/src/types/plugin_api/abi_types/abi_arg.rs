@@ -6,8 +6,10 @@ use crate::abi_types::{
 };
 use std::slice;
 
+#[doc(hidden)]
 pub unsafe trait AbiValue: Copy + AbiArg<Wire = Self> {}
 
+#[doc(hidden)]
 pub unsafe trait AbiArg {
     type Wire;
 
@@ -87,6 +89,7 @@ impl_abi_arg!(
 );
 
 /// C represented Return type
+#[doc(hidden)]
 pub unsafe trait AbiReturn {
     type Wire;
 

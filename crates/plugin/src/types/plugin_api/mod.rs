@@ -1,25 +1,24 @@
-use msla_plugin_macro::{Abi, plugin_feat_internal};
+use crate::abi_types::error::PluginError;
+use anyhow::Result;
+use msla_plugin_macro::{Abi, AbiReturn, plugin_feat_internal};
 use serde::Deserialize;
-
-use crate::abi_types::{error::PluginError, string::ABIString};
 
 pub mod abi_types;
 
 #[repr(C)]
-#[derive(Deserialize, Clone, Copy, Debug)]
+#[derive(Deserialize, Clone, Copy, Debug, Abi)]
 pub enum PluginType {
     LCDAdapter,
     Network,
 }
 
-#[repr(C)]
-#[derive(Clone, Copy, Abi)]
+#[derive(AbiReturn, Clone)]
 pub struct PluginInfo {
     /// Plugin version (as increment)
     pub ver: u16,
 
     /// Plugin id (e.g. ru.andcool.lcd.hdmi_adapter)
-    pub plugin_id: ABIString,
+    pub plugin_id: String,
 
     /// Used to identify plugin in system
     pub plugin_type: PluginType,

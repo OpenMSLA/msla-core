@@ -1,6 +1,7 @@
 use std::marker::PhantomData;
 
 #[repr(C)]
+#[doc(hidden)]
 /// С-ABI array representation
 pub struct ABISlice<'a, T> {
     pub ptr: *const T,
@@ -20,6 +21,7 @@ impl<'a, T> From<&'a [T]> for ABISlice<'a, T> {
     }
 }
 
+#[doc(hidden)]
 impl<'a, T> ABISlice<'a, T> {
     pub unsafe fn as_slice(&self) -> &'a [T] {
         if self.ptr.is_null() || self.len == 0 {

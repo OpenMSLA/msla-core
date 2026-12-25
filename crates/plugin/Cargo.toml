@@ -7,7 +7,6 @@ repository.workspace = true
 
 [dependencies]
 libloading = "0.9.1"
-enum-iterator = "2.3.0"
 serde = { workspace = true }
 anyhow = { workspace = true }
 tokio = { workspace = true }

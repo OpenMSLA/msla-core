@@ -1,3 +1,4 @@
+#[doc(hidden)]
 pub unsafe trait Feature: 'static {
     type VTable: 'static;
     const SYMBOL: &'static [u8];

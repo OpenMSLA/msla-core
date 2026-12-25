@@ -13,6 +13,7 @@ syn = { version = "3.0.10", features = ["full", "extra-traits"] }
 quote = "1"
 proc-macro2 = "1"
 proc-macro-crate = "3"
+convert_case = "0.12.0"
 
 [lints]
 workspace = true

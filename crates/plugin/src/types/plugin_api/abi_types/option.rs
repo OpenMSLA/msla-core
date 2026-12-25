@@ -1,13 +1,12 @@
 use crate::abi_types::abi_arg::AbiReturn;
 
-
 #[repr(C)]
 /// C-represented option value
 ///
 /// Value should implement AbiValue
 pub enum AbiOption<T> {
     Some(T),
-    None
+    None,
 }
 
 impl<T: AbiReturn> From<Option<T>> for AbiOption<T> {
@@ -19,6 +18,7 @@ impl<T: AbiReturn> From<Option<T>> for AbiOption<T> {
     }
 }
 
+#[allow(clippy::from_over_into)]
 impl<T: AbiReturn> Into<Option<T>> for AbiOption<T> {
     fn into(self) -> Option<T> {
         match self {

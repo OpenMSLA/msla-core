@@ -8,6 +8,7 @@ pub struct ABIString {
     pub len: usize,
 }
 
+#[allow(clippy::inherent_to_string)]
 impl ABIString {
     /// Lossy converts pointed string into native rust str
     pub fn to_string(self) -> String {
@@ -30,6 +31,7 @@ impl ToABIString for &str {
     }
 }
 
+#[doc(hidden)]
 #[repr(C)]
 pub struct AbiOwnedString {
     pub ptr: *mut u8,
