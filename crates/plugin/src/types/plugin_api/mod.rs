@@ -52,4 +52,8 @@ pub trait PluginGreet {
     fn return_ok(&self) -> Result<String, PluginError>;
 
     fn return_err(&self) -> Result<(), PluginError>;
+
+    fn return_some(&self) -> Option<String>;
+
+    fn return_none(&self) -> Option<String>;
 }

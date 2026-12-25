@@ -66,8 +66,10 @@ impl PluginHost {
             plugin_lifecycle.on_load();
 
             let interface_greet = plugin.interface::<Greet>().unwrap();
-            println!("{:?}", interface_greet.return_ok());
-            println!("{:?}", interface_greet.return_err());
+            println!("return_ok(): {:?}", interface_greet.return_ok());
+            println!("return_err(): {:?}", interface_greet.return_err());
+            println!("return_some(): {:?}", interface_greet.return_some());
+            println!("return_none(): {:?}", interface_greet.return_none());
 
             self.plugins.write().await.insert(plugin_id, plugin);
         }

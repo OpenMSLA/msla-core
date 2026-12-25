@@ -1,5 +1,6 @@
 use crate::abi_types::{
     error::{AbiPluginError, PluginError},
+    option::AbiOption,
     result::AbiResult,
     string::{ABIString, AbiOwnedString, ToABIString},
 };
@@ -69,7 +70,20 @@ macro_rules! impl_abi_arg {
 }
 
 impl_abi_arg!(
-    u8, u16, u32, u64, u128, i8, i16, i32, i64, i128, f32, f64, bool, ()
+    u8,
+    u16,
+    u32,
+    u64,
+    u128,
+    i8,
+    i16,
+    i32,
+    i64,
+    i128,
+    f32,
+    f64,
+    bool,
+    ()
 );
 
 /// C represented Return type
@@ -157,5 +171,24 @@ unsafe impl AbiReturn for PluginError {
             unsafe { <String as AbiReturn>::from_wire(wire.message) },
             wire.kind,
         )
+    }
+}
+
+/// Abi-compatible option API
+unsafe impl<T: AbiReturn> AbiReturn for Option<T> {
+    type Wire = AbiOption<T::Wire>;
+
+    fn into_wire(self) -> Self::Wire {
+        match self {
+            Some(value) => AbiOption::Some(T::into_wire(value)),
+            None => AbiOption::None,
+        }
+    }
+
+    unsafe fn from_wire(wire: Self::Wire) -> Self {
+        match wire {
+            AbiOption::Some(value) => Some(unsafe { T::from_wire(value) }),
+            AbiOption::None => None,
+        }
     }
 }
