@@ -26,6 +26,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Get version
         id: version
@@ -80,11 +82,40 @@ jobs:
           path: dist
           merge-multiple: true
 
+      - name: Generate changelog
+        shell: bash
+        run: |
+          CURRENT_TAG="${GITHUB_REF_NAME}"
+
+          git fetch --tags --force
+
+          PREVIOUS_TAG=$(git tag \
+            --list 'daemon-v*' \
+            --sort=-version:refname \
+            | grep -Fxv "$CURRENT_TAG" \
+            | head -n 1)
+
+          {
+            echo "## Changelog"
+            echo
+
+            if [[ -n "$PREVIOUS_TAG" ]]; then
+              RANGE="$PREVIOUS_TAG..$CURRENT_TAG"
+            else
+              RANGE="$CURRENT_TAG"
+            fi
+
+            git log "$RANGE" \
+              --pretty=format:"- %s ([%h](https://github.com/${GITHUB_REPOSITORY}/commit/%H))"
+
+            echo
+          } > release-notes.md
+
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
           name: msla-cli ${{ github.ref_name }}
-          generate_release_notes: true
+          body_path: release-notes.md
           files: |
             dist/*
