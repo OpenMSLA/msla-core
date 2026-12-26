@@ -1,27 +1,19 @@
+use std::path::PathBuf;
+
 use crate::abi_types::error::PluginError;
 use anyhow::Result;
-use msla_plugin_macro::{Abi, AbiReturn, plugin_feat_internal};
+use msla_plugin_macro::{AbiReturn, plugin_feat_internal};
 use serde::Deserialize;
 
 pub mod abi_types;
 
-#[repr(C)]
-#[derive(Deserialize, Clone, Copy, Debug, Abi)]
-pub enum PluginType {
-    LCDAdapter,
-    Network,
-}
-
-#[derive(AbiReturn, Clone)]
+#[derive(AbiReturn, Clone, Deserialize)]
 pub struct PluginInfo {
     /// Plugin version (as increment)
     pub ver: u16,
 
     /// Plugin id (e.g. ru.andcool.lcd.hdmi_adapter)
     pub plugin_id: String,
-
-    /// Used to identify plugin in system
-    pub plugin_type: PluginType,
 }
 
 /// Main plugin lifecycle trait
@@ -30,7 +22,7 @@ pub struct PluginInfo {
 #[plugin_feat_internal(main)]
 pub trait PluginLifecycle {
     /// Called once on plugin loaded
-    fn on_load(&mut self);
+    fn on_load(&mut self) -> Result<(), PluginError>;
 
     /// Called once on plugin unloaded
     fn on_unload(&mut self);
@@ -39,20 +31,13 @@ pub trait PluginLifecycle {
     fn get_info(&self) -> PluginInfo;
 }
 
-#[plugin_feat_internal(greet)]
-pub trait PluginGreet {
-    /// Prints test plugin greet
-    fn print_greet(&mut self, name: String);
+#[plugin_feat_internal(lcd_adapter)]
+pub trait PluginLCDAdapter {
+    /// Display image on the lcd
+    ///
+    /// image_path - Absolute path to the png image, that should be displayed
+    fn display_image(&mut self, image_path: PathBuf) -> Result<(), PluginError>;
 
-    fn print_number(&self, n: u8);
-
-    fn return_str(&self) -> String;
-
-    fn return_ok(&self) -> Result<String, PluginError>;
-
-    fn return_err(&self) -> Result<(), PluginError>;
-
-    fn return_some(&self) -> Option<String>;
-
-    fn return_none(&self) -> Option<String>;
+    /// Clears the display (fills black)
+    fn clear_display(&mut self) -> Result<(), PluginError>;
 }

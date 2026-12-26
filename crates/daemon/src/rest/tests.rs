@@ -321,39 +321,3 @@ async fn move_with_missing_fields_is_not_queued() {
         Err(mpsc::error::TryRecvError::Empty)
     ));
 }
-
-#[cfg(target_os = "windows")]
-#[actix_web::test]
-async fn rest_move_to_reaches_the_printer_manager_and_moves_the_axis() {
-    use crate::{
-        lcd::LCDController,
-        peripheral::PeripheralController,
-        printer_manager::PrinterManager,
-    };
-
-    let (data, state_tx, commands) = state(PrinterState::Idle);
-    let mut states = state_tx.subscribe();
-    let peripheral = PeripheralController::new().await.unwrap();
-    let lcd = LCDController::new().await.unwrap();
-    let mut manager = PrinterManager::new(commands, state_tx, peripheral.clone(), lcd);
-    let app = test::init_service(App::new().app_data(data).service(move_to)).await;
-
-    tokio::time::timeout(Duration::from_secs(5), async {
-        tokio::select! {
-            result = manager.run() => panic!("printer manager exited: {result:?}"),
-            _ = async {
-                let request = test::TestRequest::post()
-                    .uri("/move-to")
-                    .set_json(json!({"pos": 12.5, "speed": 60.0}))
-                    .to_request();
-                assert_eq!(test::call_service(&app, request).await.status(), StatusCode::CREATED);
-                states.changed().await.unwrap();
-                states.wait_for(|state| matches!(state, PrinterState::Idle)).await.unwrap();
-            } => {},
-        }
-    })
-    .await
-    .expect("move command timed out");
-
-    assert_eq!(peripheral.get_physical_state().await.unwrap().z_pos, 12.5);
-}

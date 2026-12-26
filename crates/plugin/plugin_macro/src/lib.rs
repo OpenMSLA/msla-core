@@ -4,6 +4,7 @@ use proc_macro::TokenStream;
 use proc_macro_crate::{FoundCrate, crate_name};
 use quote::{format_ident, quote};
 use syn::{
+    Attribute,
     DeriveInput,
     Ident,
     Item,
@@ -15,6 +16,7 @@ use syn::{
     Result,
     ReturnType,
     TraitItem,
+    TraitItemFn,
     parse_macro_input,
     parse_quote,
     spanned::Spanned,
@@ -50,6 +52,14 @@ fn strip_plugin_prefix(trait_ident: &Ident) -> Result<Ident> {
     }
 
     Ok(Ident::new(stripped, trait_ident.span()))
+}
+
+fn copy_docs(method: &TraitItemFn) -> Vec<&Attribute> {
+    method
+        .attrs
+        .iter()
+        .filter(|attr| attr.path().is_ident("doc"))
+        .collect()
 }
 
 /// Gets path to the msla_plugin_system
@@ -270,6 +280,7 @@ pub fn plugin_feat_internal(attr: TokenStream, item: TokenStream) -> TokenStream
             let mut inputs_iface_impl_args = Vec::new();
             let mut feat_call_args = Vec::new();
             let mut mut_closure_host_call = quote! {};
+            let doc = copy_docs(f);
 
             for input in f.sig.inputs.iter() {
                 match input {
@@ -322,6 +333,7 @@ pub fn plugin_feat_internal(attr: TokenStream, item: TokenStream) -> TokenStream
             });
 
             iface_methods.push(quote! {
+                #(#doc)*
                 pub fn #ident(#(#inputs_iface_impl),*) #rt {
                     #returns
                 }
@@ -330,6 +342,7 @@ pub fn plugin_feat_internal(attr: TokenStream, item: TokenStream) -> TokenStream
             // All plugins call
             let host_iface_all_name = format_ident!("{ident}_all");
             host_iface_methods.push(quote! {
+                    #(#doc)*
                     pub async fn #host_iface_all_name(#(#inputs_iface_impl),*) ->
                     Vec<(String, Result<#bare_return, #sdk::host_interface::HostCallError>)> {
                         self.call_all(move |#mut_closure_host_call feat| feat.#ident(#(#feat_call_args),*)).await
@@ -341,6 +354,7 @@ pub fn plugin_feat_internal(attr: TokenStream, item: TokenStream) -> TokenStream
             let mut inputs_host_iface_impl = inputs_iface_impl.clone();
             inputs_host_iface_impl.insert(1, quote! {plugin_id: &str});
             host_iface_methods.push(quote! {
+                    #(#doc)*
                     pub async fn #host_iface_all_name(#(#inputs_host_iface_impl),*) ->
                     Result<#bare_return, #sdk::host_interface::HostCallError> {
                         self.call_one(&plugin_id, move |#mut_closure_host_call feat| feat.#ident(#(#feat_call_args),*)).await

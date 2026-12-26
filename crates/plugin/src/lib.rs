@@ -2,6 +2,7 @@ pub mod host_interface;
 pub mod host_plugin;
 pub mod interface;
 pub mod plugin_worker;
+mod sanity_check;
 pub mod types;
 use std::{collections::HashMap, env::consts::DLL_EXTENSION, ffi::OsStr, path::Path, sync::Arc};
 
@@ -72,14 +73,21 @@ impl PluginHost {
             }
         }
 
-        Ok(Self {
+        let instance = Self {
             tx_channels: Arc::new(
                 by_feature
                     .into_iter()
                     .map(|(feature, senders)| (feature, Arc::new(senders)))
                     .collect(),
             ),
-        })
+        };
+
+        if let Err(e) = sanity_check::sanity_check(&instance).await {
+            error!("Error during checking your plugins configuration: {e}");
+            anyhow::bail!("Sanity check error");
+        }
+
+        Ok(instance)
     }
 
     /// Get main host features interface

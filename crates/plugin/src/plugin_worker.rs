@@ -4,6 +4,20 @@ use std::{path::PathBuf, thread};
 use tokio::sync::{mpsc, oneshot};
 use tracing::info;
 
+fn print_features(features: &[String]) {
+    for (i, feat) in features.iter().enumerate() {
+        info!(
+            " {} {} feature",
+            if i == features.len() - 1 {
+                '└'
+            } else {
+                '├'
+            },
+            feat
+        )
+    }
+}
+
 pub struct PluginWorker {
     pub info: (PluginInfo, Vec<String>),
     pub sender: mpsc::Sender<Job>,
@@ -25,9 +39,10 @@ pub async fn spawn_plugin(path: PathBuf) -> Result<PluginWorker> {
                     .ok_or(anyhow!("Plugin has no lifecycle interface"))?;
 
                 let info = lifecycle.get_info();
-                lifecycle.on_load();
+                lifecycle.on_load()?;
 
                 info!("Plugin \"{}\" loaded (ver. {})", info.plugin_id, info.ver);
+                print_features(&features);
 
                 Ok((plugin, info, features))
             })();

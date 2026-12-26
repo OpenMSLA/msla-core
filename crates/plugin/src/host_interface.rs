@@ -100,4 +100,9 @@ impl<F: Feature> PluginHostInterface<F> {
         }
         results
     }
+
+    /// Gets amount of available feature plugins count
+    pub fn get_feature_plugin_count(&self) -> usize {
+        self.senders.len()
+    }
 }

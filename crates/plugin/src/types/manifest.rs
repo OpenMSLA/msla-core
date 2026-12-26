@@ -1,4 +1,3 @@
-use crate::types::plugin_api::PluginType;
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -15,7 +14,4 @@ pub struct GeneralInfo<'a> {
     /// Plugin id (e.g. ru.andcool.lcd.hdmi_adapter)
     #[serde(borrow)]
     pub plugin_id: &'a str,
-
-    /// Used to identify plugin in system
-    pub plugin_type: PluginType,
 }

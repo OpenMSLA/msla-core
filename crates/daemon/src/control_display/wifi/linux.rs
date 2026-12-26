@@ -8,10 +8,6 @@ async fn check_iw_available() -> Result<bool> {
     let out = Command::new("iw").arg("--version").output().await?;
 
     if out.status.success() {
-        debug!(
-            "iw command available: {}",
-            String::from_utf8_lossy(&out.stdout)
-        );
         Ok(true)
     } else {
         debug!(
@@ -133,7 +129,6 @@ fn parse_link(output: &str) -> Option<ConnectedWiFi> {
         }
     }
 
-    debug!("Got connected WiFi network info: {:?}", dev);
     Some(dev)
 }
 

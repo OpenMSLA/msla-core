@@ -4,12 +4,13 @@ use crate::abi_types::{
     result::AbiResult,
     string::{ABIString, AbiOwnedString, ToABIString},
 };
-use std::slice;
+use std::{path::PathBuf, slice};
 
 #[doc(hidden)]
 pub unsafe trait AbiValue: Copy + AbiArg<Wire = Self> {}
 
 #[doc(hidden)]
+/// ABI-safe wire for rust types
 pub unsafe trait AbiArg {
     type Wire;
 
@@ -48,6 +49,23 @@ unsafe impl AbiArg for String {
             let bytes = slice::from_raw_parts(wire.ptr, wire.len);
             String::from_utf8_lossy(bytes).into_owned()
         }
+    }
+}
+
+unsafe impl AbiArg for PathBuf {
+    type Wire = ABIString;
+
+    fn as_wire(&self) -> Self::Wire {
+        let s = self.to_str().unwrap_or_default();
+        Self::Wire {
+            ptr: s.as_ptr(),
+            len: s.len(),
+        }
+    }
+
+    unsafe fn from_wire(wire: Self::Wire) -> Self {
+        let s = wire.to_string();
+        PathBuf::from(s)
     }
 }
 
@@ -159,6 +177,7 @@ unsafe impl<T: AbiReturn, E: AbiReturn> AbiReturn for Result<T, E> {
     }
 }
 
+/// ABI-safe plugin error wiring
 unsafe impl AbiReturn for PluginError {
     type Wire = AbiPluginError;
 
