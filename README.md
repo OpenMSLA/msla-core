@@ -239,7 +239,7 @@ path = "plugins"
 LCD output and other capabilities are plugins, loaded from `[plugins] path`:
 
 - [lcd-sunxi-hdmi-plugin](https://github.com/OpenMSLA/lcd-sunxi-hdmi-plugin) renders layers through the Allwinner HDMI framebuffer.
-- [plugin-template](https://github.com/Andcool-Systems/plugin-template) is a starter repository for new plugins.
+- [plugin-template](https://github.com/OpenMSLA/plugin-template) is a starter repository for new plugins.
 
 A plugin is a `.so` or `.dll` exporting `create_plugin_v1` and `plugin_features_v1`. It uses `#[plugin_macro::plugin]` and implements feature traits: `PluginLifecycle` (`main`, required for every plugin) and `PluginLCDAdapter` (`lcd_adapter`). Feature names and symbols are versioned for future ABI changes.
 

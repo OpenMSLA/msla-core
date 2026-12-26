@@ -1,6 +1,6 @@
 [workspace.package]
 authors = ["Andcool-Systems"]
-version = "0.0.18"
+version = "0.0.19"
 edition = "2024"
 repository = ""
 

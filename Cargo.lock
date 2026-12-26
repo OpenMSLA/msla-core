@@ -2547,7 +2547,7 @@ dependencies = [
 
 [[package]]
 name = "msla-cli"
-version = "0.0.18"
+version = "0.0.19"
 dependencies = [
  "anyhow",
  "chrono",
@@ -2576,7 +2576,7 @@ dependencies = [
 
 [[package]]
 name = "msla-core"
-version = "0.0.18"
+version = "0.0.19"
 dependencies = [
  "anyhow",
  "clap",
@@ -2593,7 +2593,7 @@ dependencies = [
 
 [[package]]
 name = "msla-daemon"
-version = "0.0.18"
+version = "0.0.19"
 dependencies = [
  "actix-files",
  "actix-multipart",
@@ -2621,7 +2621,7 @@ dependencies = [
 
 [[package]]
 name = "msla-plugin-macro"
-version = "0.0.18"
+version = "0.0.19"
 dependencies = [
  "convert_case 0.12.0",
  "proc-macro-crate",
@@ -2632,7 +2632,7 @@ dependencies = [
 
 [[package]]
 name = "msla-plugin-system"
-version = "0.0.18"
+version = "0.0.19"
 dependencies = [
  "anyhow",
  "libloading",
