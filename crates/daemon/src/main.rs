@@ -75,9 +75,6 @@ async fn main() -> Result<()> {
     let plugin_host = PluginHost::load(&config.plugins.path).await?;
     let mut feature_iface = plugin_host.interface::<Greet>().unwrap();
     feature_iface.print_greet_all(String::from("Andcool")).await;
-    feature_iface
-        .print_greet_single("ru.andcool.greet_plugin", String::from("Andcool2"))
-        .await?;
 
     // Create peripheral controller - a bridge between high-level code
     // and middle- and low-level protocol

@@ -40,10 +40,10 @@ impl HostPlugin {
             unsafe { Library::new(path).map_err(|e| anyhow!("Cannot load {filename}: {e}"))? };
 
         let create_plugin = unsafe {
-            lib.get::<unsafe extern "C" fn() -> *mut std::ffi::c_void>(b"create_plugin")
+            lib.get::<unsafe extern "C" fn() -> *mut std::ffi::c_void>(b"create_plugin_v1")
                 .map_err(|e| {
                     anyhow!(
-                        "Cannot get 'create_plugin' function inside {filename}. \
+                        "Cannot get 'create_plugin_v1' function inside {filename}. \
                     Is this {DLL_EXTENSION} is a OpenMSLA plugin?: {e}"
                     )
                 })?
@@ -92,7 +92,7 @@ impl HostPlugin {
         let plugin_features = unsafe {
             self._lib
                 .get::<libloading::Symbol<'_, unsafe extern "C" fn() -> AbiFeatureList>>(
-                    b"plugin_features",
+                    b"plugin_features_v1",
                 )
         }?;
 
@@ -127,13 +127,13 @@ impl Drop for HostPlugin {
         match unsafe {
             self._lib
                 .get::<unsafe extern "C" fn(*mut std::ffi::c_void) -> *mut std::ffi::c_void>(
-                    b"destroy_plugin",
+                    b"destroy_plugin_v1",
                 )
         } {
             Ok(destroy_plugin) => unsafe {
                 destroy_plugin(self.instance);
             },
-            Err(e) => error!("Cannot get destroy_plugin method: {e}"),
+            Err(e) => error!("Cannot get destroy_plugin_v1 method: {e}"),
         }
     }
 }

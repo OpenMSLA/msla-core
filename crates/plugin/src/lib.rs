@@ -16,6 +16,9 @@ use tokio::{fs::read_dir, sync::mpsc};
 use tracing::{debug, error, warn};
 
 type Channels = Arc<HashMap<String, Arc<HashMap<String, mpsc::Sender<Job>>>>>;
+
+/// Main control point of all loaded plugins
+#[derive(Clone)]
 pub struct PluginHost {
     tx_channels: Channels,
 }

@@ -206,13 +206,13 @@ pub fn plugin(_attr: TokenStream, item: TokenStream) -> TokenStream {
     content.1.extend(export_functions);
     content.1.push(parse_quote! {
         #[unsafe(no_mangle)]
-        unsafe extern "C" fn create_plugin() -> *mut std::ffi::c_void {
+        unsafe extern "C" fn create_plugin_v1() -> *mut std::ffi::c_void {
             Box::into_raw(Box::new(#struct_name::new())).cast::<std::ffi::c_void>()
         }
     });
     content.1.push(parse_quote! {
         #[unsafe(no_mangle)]
-        unsafe extern "C" fn destroy_plugin(ptr: *mut std::ffi::c_void) {
+        unsafe extern "C" fn destroy_plugin_v1(ptr: *mut std::ffi::c_void) {
             if !ptr.is_null() {
                 unsafe {
                     drop(Box::from_raw(ptr.cast::<#struct_name>()));
@@ -235,7 +235,7 @@ pub fn plugin(_attr: TokenStream, item: TokenStream) -> TokenStream {
 
     content.1.push(parse_quote! {
         #[unsafe(no_mangle)]
-        unsafe extern "C" fn plugin_features() -> #sdk::types::plugin_api::abi_types::AbiFeatureList {
+        unsafe extern "C" fn plugin_features_v1() -> #sdk::types::plugin_api::abi_types::AbiFeatureList {
             const FEATURES: &[#sdk::types::plugin_api::abi_types::string::ABIString] = &[#(#features_export),*];
 
             #sdk::types::plugin_api::abi_types::AbiFeatureList {
