@@ -50,26 +50,18 @@ jobs:
 
       - name: Set CLI version
         run: |
-          cargo set-version \
-            --package msla-cli \
-            "${{ steps.version.outputs.version }}"
+          cargo set-version --package msla-cli "${{ steps.version.outputs.version }}"
 
       - name: Build CLI
         run: |
-          cargo build \
-            --release \
-            --target ${{ matrix.target }} \
-            --package msla-cli \
-            --bin msla-cli
+          cargo build --release --target ${{ matrix.target }} --package msla-cli --bin msla-cli
 
       - name: Prepare artifact
         shell: bash
         run: |
           mkdir -p dist
 
-          cp \
-            "target/${{ matrix.target }}/release/msla-cli${{ matrix.extension }}" \
-            "dist/msla-cli-${{ matrix.target }}${{ matrix.extension }}"
+          cp "target/${{ matrix.target }}/release/msla-cli${{ matrix.extension }}" "dist/msla-cli-${{ matrix.target }}${{ matrix.extension }}"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
