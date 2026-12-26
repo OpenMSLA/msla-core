@@ -1,0 +1,99 @@
+pub mod host_interface;
+pub mod host_plugin;
+pub mod interface;
+pub mod plugin_worker;
+mod sanity_check;
+pub mod types;
+use std::{collections::HashMap, env::consts::DLL_EXTENSION, ffi::OsStr, path::Path, sync::Arc};
+
+pub use crate::types::{plugin_api::abi_types::abi_arg::AbiArg, *};
+use crate::{
+    host_interface::{Job, PluginHostInterface},
+    interface::Feature,
+    plugin_worker::spawn_plugin,
+};
+use anyhow::Result;
+use tokio::{fs::read_dir, sync::mpsc};
+use tracing::{debug, error, warn};
+
+type Channels = Arc<HashMap<String, Arc<HashMap<String, mpsc::Sender<Job>>>>>;
+
+/// Main control point of all loaded plugins
+#[derive(Clone)]
+pub struct PluginHost {
+    tx_channels: Channels,
+}
+
+impl PluginHost {
+    /// Create new plugin host and load all plugins
+    pub async fn load(plugins_dir_path: &Path) -> Result<Self> {
+        let mut dir_reader = read_dir(&plugins_dir_path).await?;
+        let mut loaded_plugins = Vec::new();
+
+        while let Some(file) = dir_reader.next_entry().await? {
+            let filename = file.file_name().to_string_lossy().to_string();
+            let path = Path::new(&filename);
+
+            if file.file_type().await?.is_dir() {
+                warn!("{} is a folder, skipping it...", filename);
+                continue;
+            }
+
+            if path
+                .extension()
+                .is_none_or(|ext| ext != OsStr::new(DLL_EXTENSION))
+            {
+                warn!("{} is not a {DLL_EXTENSION}, skipping it...", filename);
+                continue;
+            }
+
+            debug!("Loading {filename}...");
+
+            let plugin_worker = match spawn_plugin(plugins_dir_path.join(filename)).await {
+                Ok(w) => w,
+                Err(e) => {
+                    error!("Cannot load plugin: {e}");
+                    continue;
+                },
+            };
+
+            loaded_plugins.push(plugin_worker);
+        }
+
+        let mut by_feature = HashMap::new();
+
+        for plugin in &loaded_plugins {
+            let (info, features) = &plugin.info;
+
+            for feature in features {
+                by_feature
+                    .entry(feature.clone())
+                    .or_insert_with(HashMap::new)
+                    .insert(info.plugin_id.clone(), plugin.sender.clone());
+            }
+        }
+
+        let instance = Self {
+            tx_channels: Arc::new(
+                by_feature
+                    .into_iter()
+                    .map(|(feature, senders)| (feature, Arc::new(senders)))
+                    .collect(),
+            ),
+        };
+
+        if let Err(e) = sanity_check::sanity_check(&instance).await {
+            error!("Error during checking your plugins configuration: {e}");
+            anyhow::bail!("Sanity check error");
+        }
+
+        Ok(instance)
+    }
+
+    /// Get main host features interface
+    pub fn interface<T: Feature>(&self) -> Option<PluginHostInterface<T>> {
+        let symbol = String::from_utf8_lossy(T::SYMBOL);
+        let map = self.tx_channels.get(symbol.as_ref())?;
+        Some(PluginHostInterface::create(map.clone()))
+    }
+}

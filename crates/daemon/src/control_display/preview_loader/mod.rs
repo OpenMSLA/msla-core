@@ -7,7 +7,7 @@ use crate::{
     usb_service::fs_service::UsbFilesystem,
 };
 use anyhow::{Result, anyhow};
-use msla_core::types::{model::Model, printer_manager::PrinterState};
+use msla_core::types::model::Model;
 use std::{path::PathBuf, sync::Arc};
 use tracing::error;
 mod utils;
@@ -61,14 +61,7 @@ impl DisplayUartResponse for PrintingPreviewResponse {
             .read_u16()
             .ok_or(anyhow!("can't parse preview offset"))?;
 
-        let path = match context.state.borrow().clone() {
-            PrinterState::Printing(st) | PrinterState::Paused(st) => match st.model.upgrade() {
-                Some(m) => m.model_preview.clone(),
-                None => anyhow::bail!("Cannot load preview: Model lost"),
-            },
-            s => anyhow::bail!("Wrong printer state: {}", s.as_str()),
-        };
-
+        let path = context.state.borrow().get_preview();
         let mut p = UARTPacket::new_empty(context.get_response_packet_id());
         write_image_bytes(path, side, count, offset, &mut p)?;
 

@@ -41,3 +41,7 @@ mount_point = "/mnt/usb"
 
 # Period of dir scanning (seconds)
 scan_period = 1
+
+[plugins]
+# Path to the plugins folder
+path = "plugins"

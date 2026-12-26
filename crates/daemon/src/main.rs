@@ -1,6 +1,5 @@
 mod broadcast;
 mod control_display;
-mod lcd;
 mod peripheral;
 mod printer_manager;
 mod rest;
@@ -25,13 +24,13 @@ use msla_core::{
         printer_manager::{PrinterCommand, PrinterState},
     },
 };
+use msla_plugin_system::PluginHost;
 use tokio::sync::{Notify, mpsc, watch};
 use tracing::{Level, error, info};
 
 use crate::{
     broadcast::start_broadcast,
     control_display::spawn_control_display_thread,
-    lcd::LCDController,
     peripheral::PeripheralController,
     printer_manager::PrinterManager,
     rest::build_rest_api,
@@ -70,12 +69,12 @@ async fn main() -> Result<()> {
     // Global printer state
     let (state_tx, state_rx) = watch::channel(PrinterState::default());
 
+    // Load and init plugins
+    let plugin_host = PluginHost::load(&config.plugins.path).await?;
+
     // Create peripheral controller - a bridge between high-level code
     // and middle- and low-level protocol
     let peripheral_controller = PeripheralController::new().await?;
-
-    // Create lcd controller - wrapper around the linux framebuffer
-    let lcd_controller = LCDController::new().await?;
 
     // Start fan controlling cycle
     let fan_controller = peripheral_controller.clone();
@@ -135,8 +134,12 @@ async fn main() -> Result<()> {
     });
 
     // Create printer manager instance and run it
-    let mut printer =
-        PrinterManager::new(command_rx, state_tx, peripheral_controller, lcd_controller);
+    let mut printer = PrinterManager::new(
+        command_rx,
+        state_tx,
+        peripheral_controller,
+        plugin_host.clone(),
+    );
 
     tokio::select! {
         r = printer.run() => if let Err(e) = r { error!("{e}") },

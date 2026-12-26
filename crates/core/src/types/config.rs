@@ -1,6 +1,5 @@
-use std::path::PathBuf;
-
 use serde::Deserialize;
+use std::path::PathBuf;
 
 #[derive(Deserialize, Debug)]
 pub struct Config {
@@ -24,6 +23,9 @@ pub struct Config {
 
     /// Auto-mounter of usb device
     pub usb_controller: UsbMounter,
+
+    /// Plugins config
+    pub plugins: Plugins,
 }
 
 #[derive(Deserialize, Debug)]
@@ -90,4 +92,9 @@ pub struct UsbMounter {
 
     /// Period of dir scanning (seconds)
     pub scan_period: u32,
+}
+
+#[derive(Deserialize, Debug)]
+pub struct Plugins {
+    pub path: PathBuf,
 }

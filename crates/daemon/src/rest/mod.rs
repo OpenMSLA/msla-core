@@ -40,5 +40,5 @@ pub fn build_rest_api(
             .service(resume)
     };
 
-    Ok(HttpServer::new(app).bind(addr)?.run())
+    Ok(HttpServer::new(app).bind(addr)?.workers(2).run())
 }

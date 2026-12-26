@@ -5,3 +5,5 @@
 /config.toml
 /usb
 /usb_dev
+/plugins/*
+!/plugins/.gitkeep

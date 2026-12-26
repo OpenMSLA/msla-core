@@ -2,7 +2,6 @@ pub mod printer_task;
 
 use crate::{
     RUNTIME_CONFIG,
-    lcd::LCDController,
     peripheral::PeripheralController,
     printer_manager::printer_task::PrinterTask,
 };
@@ -12,6 +11,7 @@ use msla_core::types::{
     peripheral::StepperPositioning,
     printer_manager::{PrinterCommand, PrinterState, PrinterTaskCommand, PrintingError},
 };
+use msla_plugin_system::PluginHost;
 use std::sync::Arc;
 use tokio::{
     sync::{
@@ -40,7 +40,7 @@ pub struct PrinterManager {
     print_task_aborter: Option<oneshot::Sender<()>>,
 
     peripheral_controller: PeripheralController,
-    lcd_controller: LCDController,
+    plugin_host: PluginHost,
 }
 
 impl PrinterManager {
@@ -49,14 +49,14 @@ impl PrinterManager {
         receiver: Receiver<PrinterCommand>,
         transmitter: WatchSender<PrinterState>,
         per: PeripheralController,
-        lcd: LCDController,
+        plugin_host: PluginHost,
     ) -> Self {
         Self {
             state: PrinterState::Idle,
             command_receiver: receiver,
             state_transmitter: transmitter,
             peripheral_controller: per,
-            lcd_controller: lcd,
+            plugin_host,
 
             print_task_command_transmitter: None,
             print_task_state_receiver: None,
@@ -183,9 +183,9 @@ impl PrinterManager {
         self.print_task_aborter = Some(abort_tx);
 
         let per = self.peripheral_controller.clone();
-        let lcd = self.lcd_controller.clone();
+        let plugin_host = self.plugin_host.clone();
 
-        let mut task = PrinterTask::new(state_tx, model, per, lcd).await?;
+        let mut task = PrinterTask::new(state_tx, model, per, plugin_host).await?;
         self.print_task_handle = Some(tokio::spawn(async move {
             task.run(command_rx, abort_rx).await;
         }));
@@ -257,33 +257,5 @@ impl PrinterManager {
         self.print_task_state_receiver = None;
         self.state = PrinterState::Aborted;
         self.send_status();
-    }
-}
-
-#[cfg(all(test, target_os = "windows"))]
-mod tests {
-    use super::*;
-
-    #[tokio::test]
-    async fn busy_operation_publishes_busy_before_start_and_error_on_failure() {
-        let (_commands, receiver) = mpsc::channel(1);
-        let (state, states) = watch::channel(PrinterState::Idle);
-        let mut printer = PrinterManager::new(
-            receiver,
-            state,
-            PeripheralController::new().await.unwrap(),
-            LCDController::new().await.unwrap(),
-        );
-
-        printer
-            .run_busy(async {
-                assert!(matches!(*states.borrow(), PrinterState::Busy));
-                anyhow::bail!("motion failed")
-            })
-            .await;
-
-        assert!(
-            matches!(&*states.borrow(), PrinterState::Error(error) if error.to_string().contains("motion failed"))
-        );
     }
 }

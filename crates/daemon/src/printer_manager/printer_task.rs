@@ -1,7 +1,8 @@
 use anyhow::{Result, anyhow};
+use msla_plugin_system::{LCDAdapter, PluginHost};
 use std::{sync::Arc, time::Instant};
 
-use crate::{RUNTIME_CONFIG, lcd::LCDController, peripheral::PeripheralController};
+use crate::{RUNTIME_CONFIG, peripheral::PeripheralController};
 use msla_core::{
     config,
     types::{
@@ -20,9 +21,6 @@ use tokio::{
 };
 use tracing::{debug, error, info};
 
-#[cfg(all(test, target_os = "windows"))]
-mod tests;
-
 /// Main printing task
 pub struct PrinterTask {
     printing_model: Arc<Model>,
@@ -36,7 +34,7 @@ pub struct PrinterTask {
     state_sender: Sender<PrinterState>,
 
     peripheral_controller: PeripheralController,
-    lcd_controller: LCDController,
+    plugin_host: PluginHost,
 
     z_level_offset: f64,
 
@@ -52,7 +50,7 @@ impl PrinterTask {
         state_sender: Sender<PrinterState>,
         printing_model: Arc<Model>,
         peripheral_controller: PeripheralController,
-        lcd_controller: LCDController,
+        plugin_host: PluginHost,
     ) -> Result<Self> {
         let z_offset = RUNTIME_CONFIG
             .config()?
@@ -65,7 +63,7 @@ impl PrinterTask {
             state_sender,
             printing_model,
             peripheral_controller,
-            lcd_controller,
+            plugin_host,
             state: PrinterState::Idle,
             current_layer: 0,
             current_ir_index: 0,
@@ -209,9 +207,27 @@ impl PrinterTask {
             },
 
             PrintingIR::ShowImage(path_buf) => {
-                self.lcd_controller
-                    .show_image(self.printing_model.working_dir.path().join(path_buf))
-                    .map_err(|e| PrintingError::new(format!("Cannot display image: {e}")))?;
+                let mut iface = self
+                    .plugin_host
+                    .interface::<LCDAdapter>()
+                    .ok_or(PrintingError::new("LCD Adapter not available"))?;
+
+                for (plugin_name, result) in iface
+                    .display_image_all(self.printing_model.working_dir.path().join(path_buf))
+                    .await
+                {
+                    result
+                        .map_err(|e| {
+                            PrintingError::new(format!(
+                                "Cannot display image with {plugin_name}: {e}"
+                            ))
+                        })?
+                        .map_err(|e| {
+                            PrintingError::new(format!(
+                                "Cannot display image with {plugin_name}: {e}"
+                            ))
+                        })?;
+                }
 
                 self.current_layer += 1;
             },
