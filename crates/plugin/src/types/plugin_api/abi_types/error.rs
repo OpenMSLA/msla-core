@@ -66,3 +66,13 @@ impl std::fmt::Display for PluginError {
 }
 
 impl Error for PluginError {}
+
+pub trait PluginResultExt<T, E> {
+    fn into_plugin_error(self) -> Result<T, PluginError>;
+}
+
+impl<T, E: std::fmt::Display> PluginResultExt<T, E> for Result<T, E> {
+    fn into_plugin_error(self) -> Result<T, PluginError> {
+        self.map_err(|e| PluginError::new(e.to_string(), PluginErrorKind::Other))
+    }
+}
