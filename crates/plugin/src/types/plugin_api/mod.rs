@@ -1,5 +1,6 @@
 use crate::abi_types::error::PluginError;
 use anyhow::Result;
+use msla_core::types::printer_manager::PrinterState;
 use msla_plugin_macro::{AbiReturn, plugin_feat_internal};
 use serde::Deserialize;
 use std::path::PathBuf;
@@ -39,4 +40,16 @@ pub trait PluginLCDAdapter {
 
     /// Clears the display (fills black)
     fn clear_display(&mut self) -> Result<(), PluginError>;
+}
+
+#[plugin_feat_internal(state)]
+pub trait PluginStateLifecycle {
+    /// Called whenever the global printer state changes
+    fn poll_state(&mut self, state: PrinterState);
+
+    /// The host periodically calls this method to retrieve new commands
+    /// The plugin must return the vector of commands accumulated between calls to get_command
+    /// Note that the plugin must clear its internal vector itself after sending
+    /// since the host system does not check for duplicate commands, which can cause repeated triggering
+    fn get_command(&mut self) -> Vec<()>;
 }

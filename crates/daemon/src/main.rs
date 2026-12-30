@@ -71,6 +71,7 @@ async fn main() -> Result<()> {
 
     // Load and init plugins
     let plugin_host = PluginHost::load(&config.plugins.path).await?;
+    plugin_host.start_async_state_thread(command_tx.clone(), state_rx.clone());
 
     // Create peripheral controller - a bridge between high-level code
     // and middle- and low-level protocol

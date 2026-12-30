@@ -5,7 +5,9 @@ pub mod array;
 pub mod error;
 pub mod option;
 pub mod result;
+pub mod state;
 pub mod string;
+pub mod vector;
 
 #[repr(C)]
 pub struct AbiFeatureList {
