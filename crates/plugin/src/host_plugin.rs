@@ -126,9 +126,7 @@ impl Drop for HostPlugin {
 
         match unsafe {
             self._lib
-                .get::<unsafe extern "C" fn(*mut std::ffi::c_void) -> *mut std::ffi::c_void>(
-                    b"destroy_plugin_v1",
-                )
+                .get::<unsafe extern "C" fn(*mut std::ffi::c_void)>(b"destroy_plugin_v1")
         } {
             Ok(destroy_plugin) => unsafe {
                 destroy_plugin(self.instance);

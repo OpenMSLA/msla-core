@@ -413,24 +413,69 @@ pub fn plugin_feat_internal(attr: TokenStream, item: TokenStream) -> TokenStream
 pub fn derive_abi(item: TokenStream) -> TokenStream {
     let input = parse_macro_input!(item as DeriveInput);
 
-    let name = &input.ident;
+    let syn::Data::Struct(data) = &input.data else {
+        return syn::Error::new_spanned(&input.ident, "AbiReturn requires a struct")
+            .into_compile_error()
+            .into();
+    };
+
+    let syn::Fields::Named(fields) = &data.fields else {
+        return syn::Error::new_spanned(&data.fields, "AbiReturn requires named fields")
+            .into_compile_error()
+            .into();
+    };
+
     let sdk = get_sdk_path();
-    let (impl_generics, ty_generics, where_clause) = input.generics.split_for_impl();
+    let abi_arg = quote!(#sdk::types::plugin_api::abi_types::abi_arg::AbiArg);
+    let name = &input.ident;
+    let vis = &input.vis;
+    let wire_name = format_ident!("{name}Wire");
+
+    let mut wire_fields = Vec::new();
+    let mut encode_fields = Vec::new();
+    let mut decode_fields = Vec::new();
+
+    for field in &fields.named {
+        let field_name = field.ident.as_ref().expect("named field");
+        let ty = &field.ty;
+
+        wire_fields.push(quote! {
+            #field_name: <#ty as #abi_arg>::Wire
+        });
+
+        encode_fields.push(quote! {
+            #field_name: <#ty as #abi_arg>::as_wire(&self.#field_name)
+        });
+
+        decode_fields.push(quote! {
+            #field_name: unsafe {
+                <#ty as #abi_arg>::from_wire(wire.#field_name)
+            }
+        });
+    }
 
     quote! {
-        unsafe impl #impl_generics #sdk::AbiArg for #name #ty_generics #where_clause {
-            type Wire = Self;
+        #[doc(hidden)]
+        #[repr(C)]
+        #vis struct #wire_name {
+            #(#wire_fields,)*
+        }
+
+        unsafe impl #abi_arg for #name {
+            type Wire = #wire_name;
 
             fn as_wire(&self) -> Self::Wire {
-                *self
+                #wire_name {
+                    #(#encode_fields,)*
+                }
             }
 
             unsafe fn from_wire(wire: Self::Wire) -> Self {
-                wire
+                Self {
+                    #(#decode_fields,)*
+                }
             }
         }
-
-        unsafe impl #impl_generics #sdk::types::plugin_api::abi_types::abi_arg::AbiValue for #name #ty_generics #where_clause {}
     }
     .into()
 }
