@@ -6,10 +6,13 @@ use crate::{
     printer_manager::printer_task::PrinterTask,
 };
 use anyhow::Result;
-use msla_core::types::{
-    model::Model,
-    peripheral::StepperPositioning,
-    printer_manager::{PrinterCommand, PrinterState, PrinterTaskCommand, PrintingError},
+use msla_core::{
+    model_parser::load_model,
+    types::{
+        model::Model,
+        peripheral::StepperPositioning,
+        printer_manager::{PrinterCommand, PrinterState, PrinterTaskCommand, PrintingError},
+    },
 };
 use msla_plugin_system::PluginHost;
 use std::sync::Arc;
@@ -74,11 +77,27 @@ impl PrinterManager {
             tokio::select! {
                 Some(command) = self.command_receiver.recv() => {
                     match command {
+                        PrinterCommand::LoadAndStart(path) => {
+                            match load_model(path).await {
+                                Ok(model) => {
+                                    if let Err(e) = self.start_print(model).await {
+                                        error!("Cannot start print: {e}");
+                                        self.state = PrinterState::Error(PrintingError::new(e.to_string()))
+                                    }
+                                }
+                                Err(err) => {
+                                    error!("Cannot load model: {err}");
+                                    self.state = PrinterState::Error(PrintingError::new(err.to_string()))
+                                },
+                            }
+                            self.send_status();
+                        },
                         PrinterCommand::StartPrint(model) if !self.state.is_busy() => {
                             if let Err(e) = self.start_print(model).await {
                                 error!("Cannot start print: {e}");
                                 self.state = PrinterState::Error(PrintingError::new(e.to_string()))
                             }
+                            self.send_status();
                         },
 
                         PrinterCommand::Abort => {
