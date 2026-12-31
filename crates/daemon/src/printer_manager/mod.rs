@@ -77,7 +77,7 @@ impl PrinterManager {
             tokio::select! {
                 Some(command) = self.command_receiver.recv() => {
                     match command {
-                        PrinterCommand::LoadAndStart(path) => {
+                        PrinterCommand::LoadAndStart(path) if !self.state.is_busy() => {
                             match load_model(path).await {
                                 Ok(model) => {
                                     if let Err(e) = self.start_print(model).await {

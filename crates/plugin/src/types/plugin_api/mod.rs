@@ -1,5 +1,8 @@
 use crate::abi_types::{
-    error::PluginError, printer_command::PluginPrinterCommand, state::PluginPrinterState,
+    error::PluginError,
+    parser_model::PluginParsedModel,
+    printer_command::PluginPrinterCommand,
+    state::PluginPrinterState,
 };
 use anyhow::Result;
 use msla_plugin_macro::{AbiReturn, plugin_feat_internal};
@@ -51,4 +54,24 @@ pub trait PluginStateLifecycle {
     /// Return pending commands in order, draining the queue to avoid duplicate execution.
     /// Return an empty vector if there are no new commands.
     fn get_command(&mut self) -> Vec<PluginPrinterCommand>;
+}
+
+#[plugin_feat_internal(model_loader)]
+pub trait PluginModelLoader {
+    /// Must return a vector of extensions ["zip", "ctb"]
+    /// that this plugin can process
+    ///
+    /// Host will call parse_model with provided model path
+    /// in order that plugins loaded
+    ///
+    /// If two or more plugins can handle same model extension,
+    /// plugin will call method in first plugin. If plugin fails,
+    /// host will try to call next plugin associated with this extension
+    fn get_acceptable_extensions(&self) -> Vec<String>;
+
+    fn parse_model(
+        &mut self,
+        model_path: PathBuf,
+        working_dir_path: PathBuf,
+    ) -> Result<PluginParsedModel, PluginError>;
 }
