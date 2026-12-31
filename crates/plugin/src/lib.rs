@@ -4,7 +4,14 @@ pub mod interface;
 pub mod plugin_worker;
 mod sanity_check;
 pub mod types;
-use std::{collections::HashMap, env::consts::DLL_EXTENSION, ffi::OsStr, path::Path, sync::Arc};
+use std::{
+    collections::HashMap,
+    env::consts::DLL_EXTENSION,
+    ffi::OsStr,
+    path::Path,
+    sync::Arc,
+    time::Duration,
+};
 
 pub use crate::types::{plugin_api::abi_types::abi_arg::AbiArg, *};
 use crate::{
@@ -13,8 +20,16 @@ use crate::{
     plugin_worker::spawn_plugin,
 };
 use anyhow::Result;
-use tokio::{fs::read_dir, sync::mpsc};
-use tracing::{debug, error, warn};
+use msla_core::types::printer_manager::{PrinterCommand, PrinterState};
+use tokio::{
+    fs::read_dir,
+    sync::{
+        mpsc::{self, Sender},
+        watch::Receiver,
+    },
+    time::sleep,
+};
+use tracing::{debug, error, info, warn};
 
 type Channels = Arc<HashMap<String, Arc<HashMap<String, mpsc::Sender<Job>>>>>;
 
@@ -95,5 +110,46 @@ impl PluginHost {
         let symbol = String::from_utf8_lossy(T::SYMBOL);
         let map = self.tx_channels.get(symbol.as_ref())?;
         Some(PluginHostInterface::create(map.clone()))
+    }
+
+    /// Runs a async state thread
+    pub fn start_async_state_thread(
+        &self,
+        command_sender: Sender<PrinterCommand>,
+        state_receiver: Receiver<PrinterState>,
+    ) {
+        let Some(mut state_iface) = self.interface::<StateLifecycle>() else {
+            warn!("Cannot start state thread: No one watching to updates");
+            return;
+        };
+
+        tokio::spawn(async move {
+            let mut s = state_receiver.clone();
+            s.mark_changed();
+            loop {
+                let Ok(changed) = s.has_changed() else {
+                    info!("Plugin state thread has lost external control. Exiting...");
+                    break;
+                };
+
+                if changed {
+                    let state = s.borrow_and_update().clone();
+                    state_iface.poll_state_all(state.into()).await;
+                }
+
+                for (id, result) in state_iface.get_command_all().await {
+                    if let Ok(commands) = result {
+                        for command in commands {
+                            if let Err(e) = command_sender.send(command.into()).await {
+                                error!("Error while sending command from plugin {id}: {e}");
+                                break;
+                            }
+                        }
+                    }
+                }
+
+                sleep(Duration::from_secs(1)).await;
+            }
+        });
     }
 }

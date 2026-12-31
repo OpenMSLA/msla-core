@@ -2645,6 +2645,7 @@ version = "0.0.20"
 dependencies = [
  "anyhow",
  "libloading",
+ "msla-core",
  "msla-plugin-macro",
  "serde",
  "tokio",

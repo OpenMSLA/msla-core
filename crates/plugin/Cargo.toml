@@ -12,6 +12,7 @@ anyhow = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }
 msla-plugin-macro = { path = "./plugin_macro" }
+msla-core = { path = "../core" }
 
 [lints]
 workspace = true
