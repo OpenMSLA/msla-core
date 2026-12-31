@@ -289,3 +289,15 @@ unsafe impl<T: AbiReturn> AbiReturn for Vec<T> {
         out
     }
 }
+
+unsafe impl AbiReturn for PathBuf {
+    type Wire = AbiOwnedString;
+
+    fn into_wire(self) -> Self::Wire {
+        <String as AbiReturn>::into_wire(self.to_string_lossy().into_owned())
+    }
+
+    unsafe fn from_wire(wire: Self::Wire) -> Self {
+        PathBuf::from(unsafe { <String as AbiReturn>::from_wire(wire) })
+    }
+}

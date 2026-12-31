@@ -1,7 +1,7 @@
 use msla_core::types::model::Model;
 
 use crate::{AbiArg, abi_types::abi_arg::AbiReturn};
-use std::{ffi::c_void, sync::Weak};
+use std::{ffi::c_void, path::PathBuf, sync::Weak};
 
 #[repr(C)]
 #[derive(Debug)]
@@ -14,7 +14,11 @@ pub struct AbiModelRef {
 pub struct ModelVTable {
     pub ir_len: unsafe extern "C" fn(*const c_void) -> <Option<u64> as AbiReturn>::Wire,
     pub layer_count: unsafe extern "C" fn(*const c_void) -> <Option<u64> as AbiReturn>::Wire,
+    pub estimated_printing_time:
+        unsafe extern "C" fn(*const c_void) -> <Option<u64> as AbiReturn>::Wire,
     pub file_name: unsafe extern "C" fn(*const c_void) -> <Option<String> as AbiReturn>::Wire,
+    pub working_dir: unsafe extern "C" fn(*const c_void) -> <Option<PathBuf> as AbiReturn>::Wire,
+    pub model_preview: unsafe extern "C" fn(*const c_void) -> <Option<PathBuf> as AbiReturn>::Wire,
     pub clone_ref: unsafe extern "C" fn(*const c_void) -> *const c_void,
     pub drop_ref: unsafe extern "C" fn(*const c_void),
 }
@@ -33,10 +37,35 @@ unsafe extern "C" fn layer_count(instance: *const c_void) -> <Option<u64> as Abi
         .into_wire()
 }
 
+unsafe extern "C" fn estimated_printing_time(
+    instance: *const c_void,
+) -> <Option<u64> as AbiReturn>::Wire {
+    let weak = unsafe { &*instance.cast::<Weak<Model>>() };
+    weak.upgrade()
+        .map(|model| model.model_meta.estimated_printing_time as u64)
+        .into_wire()
+}
+
 unsafe extern "C" fn file_name(instance: *const c_void) -> <Option<String> as AbiReturn>::Wire {
     let weak = unsafe { &*instance.cast::<Weak<Model>>() };
     weak.upgrade()
         .and_then(|model| model.model_meta.file_name.clone())
+        .into_wire()
+}
+
+unsafe extern "C" fn working_dir(instance: *const c_void) -> <Option<PathBuf> as AbiReturn>::Wire {
+    let weak = unsafe { &*instance.cast::<Weak<Model>>() };
+    weak.upgrade()
+        .map(|model| model.working_dir.path().to_path_buf())
+        .into_wire()
+}
+
+unsafe extern "C" fn model_preview(
+    instance: *const c_void,
+) -> <Option<PathBuf> as AbiReturn>::Wire {
+    let weak = unsafe { &*instance.cast::<Weak<Model>>() };
+    weak.upgrade()
+        .and_then(|model| model.model_preview.clone())
         .into_wire()
 }
 
@@ -53,6 +82,9 @@ static MODEL_VTABLE: ModelVTable = ModelVTable {
     ir_len,
     layer_count,
     file_name,
+    estimated_printing_time,
+    working_dir,
+    model_preview,
     clone_ref,
     drop_ref,
 };
@@ -102,6 +134,36 @@ impl PluginModelRef {
             let result = (vtable.file_name)(self.inner.instance);
 
             <Option<String> as AbiReturn>::from_wire(result)
+        }
+    }
+
+    /// Get model estimated print time
+    pub fn estimated_printing_time(&self) -> Option<u64> {
+        unsafe {
+            let vtable = &*self.inner.vtable;
+            let result = (vtable.estimated_printing_time)(self.inner.instance);
+
+            <Option<u64> as AbiReturn>::from_wire(result)
+        }
+    }
+
+    /// Get model location
+    pub fn working_dir(&self) -> Option<PathBuf> {
+        unsafe {
+            let vtable = &*self.inner.vtable;
+            let result = (vtable.working_dir)(self.inner.instance);
+
+            <Option<PathBuf> as AbiReturn>::from_wire(result)
+        }
+    }
+
+    /// Get model preview if exists
+    pub fn preview(&self) -> Option<PathBuf> {
+        unsafe {
+            let vtable = &*self.inner.vtable;
+            let result = (vtable.model_preview)(self.inner.instance);
+
+            <Option<PathBuf> as AbiReturn>::from_wire(result)
         }
     }
 }
