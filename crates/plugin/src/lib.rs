@@ -125,6 +125,7 @@ impl PluginHost {
 
         tokio::spawn(async move {
             let mut s = state_receiver.clone();
+            s.mark_changed();
             loop {
                 let Ok(changed) = s.has_changed() else {
                     info!("Plugin state thread has lost external control. Exiting...");
@@ -133,7 +134,7 @@ impl PluginHost {
 
                 if changed {
                     let state = s.borrow_and_update().clone();
-                    state_iface.poll_state_all(state).await;
+                    state_iface.poll_state_all(state.into()).await;
                 }
 
                 sleep(Duration::from_secs(1)).await;

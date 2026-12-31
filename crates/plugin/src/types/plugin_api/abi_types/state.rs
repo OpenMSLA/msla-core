@@ -1,79 +1,68 @@
-use crate::{AbiArg, abi_types::string::ABIString};
+use crate::{
+    AbiArg,
+    abi_types::{abi_arg::AbiReturn, model::PluginModelRef, string::AbiOwnedString},
+};
 use msla_core::types::printer_manager::{PrinterState, PrintingError, PrintingTaskMeta};
 use msla_plugin_macro::Abi;
-use std::{
-    sync::Weak,
-    time::{Duration, Instant},
-};
+use std::time::{Duration, Instant};
 
-#[derive(Abi)]
-/// Currently, this structure does not contain a reference to the model currently being printed
-pub struct AbiPrintTaskMeta {
+#[derive(Abi, Clone, Debug)]
+// Metadata describing a plugin print task's layer, current IR index, elapsed times, and model reference.
+pub struct PluginPrintTaskMeta {
     pub printing_layer: u64,
     pub current_ir_index: u64,
     pub current_ir_elapsed: Instant,
     pub total_elapsed: Instant,
-}
-
-impl AbiPrintTaskMeta {
-    /// Converts printing task metadata into ABI-compatible metadata,
-    /// casting progress counters to u64 and copying elapsed times.
-    pub fn from_meta(meta: &PrintingTaskMeta) -> Self {
-        AbiPrintTaskMeta {
-            printing_layer: meta.printing_layer as u64,
-            current_ir_index: meta.current_ir_index as u64,
-            current_ir_elapsed: meta.current_ir_elapsed,
-            total_elapsed: meta.total_elapsed,
-        }
-    }
-
-    /// Converts the printing task into PrintingTaskMeta,
-    /// copying progress fields and initializing an empty model weak reference.
-    pub fn to_meta(self) -> PrintingTaskMeta {
-        PrintingTaskMeta {
-            printing_layer: self.printing_layer as usize,
-            current_ir_index: self.current_ir_index as usize,
-            current_ir_elapsed: self.current_ir_elapsed,
-            total_elapsed: self.total_elapsed,
-            model: Weak::new(),
-        }
-    }
+    pub model: PluginModelRef,
 }
 
 #[repr(C)]
 // Defines an ABI-stable printer state enum used to transfer printer status across the FFI boundary.
 pub enum AbiPrinterState {
     Idle,
-    Printing(AbiPrintTaskMetaWire),
-    Paused(AbiPrintTaskMetaWire),
-    Pausing(AbiPrintTaskMetaWire),
-    Resuming(AbiPrintTaskMetaWire),
+    Printing(PluginPrintTaskMetaWire),
+    Paused(PluginPrintTaskMetaWire),
+    Pausing(PluginPrintTaskMetaWire),
+    Resuming(PluginPrintTaskMetaWire),
     Finished { total_elapsed: f64 },
     Aborted,
     Busy,
-    Error(ABIString),
+    Error(AbiOwnedString),
 }
 
-unsafe impl AbiArg for PrinterState {
+#[derive(Clone, Debug)]
+pub enum PluginPrinterState {
+    Idle,
+    Printing(PluginPrintTaskMeta),
+    Paused(PluginPrintTaskMeta),
+    Pausing(PluginPrintTaskMeta),
+    Resuming(PluginPrintTaskMeta),
+    Finished { total_elapsed: Duration },
+    Aborted,
+    Busy,
+    Error(PrintingError),
+}
+
+unsafe impl AbiArg for PluginPrinterState {
     type Wire = AbiPrinterState;
 
     fn as_wire(&self) -> Self::Wire {
         match self {
-            PrinterState::Idle => Self::Wire::Idle,
-            PrinterState::Printing(m) => {
-                Self::Wire::Printing(AbiPrintTaskMeta::from_meta(m).as_wire())
+            PluginPrinterState::Idle => Self::Wire::Idle,
+            PluginPrinterState::Printing(m) => {
+                Self::Wire::Printing(PluginPrintTaskMeta::as_wire(&m))
             },
-            PrinterState::Paused(m) => Self::Wire::Paused(AbiPrintTaskMeta::from_meta(m).as_wire()),
-            PrinterState::Pausing(m) => {
-                Self::Wire::Pausing(AbiPrintTaskMeta::from_meta(m).as_wire())
+            PluginPrinterState::Paused(m) => Self::Wire::Paused(PluginPrintTaskMeta::as_wire(&m)),
+            PluginPrinterState::Pausing(m) => Self::Wire::Pausing(PluginPrintTaskMeta::as_wire(&m)),
+            PluginPrinterState::Resuming(m) => {
+                Self::Wire::Resuming(PluginPrintTaskMeta::as_wire(&m))
             },
-            PrinterState::Resuming(m) => {
-                Self::Wire::Resuming(AbiPrintTaskMeta::from_meta(m).as_wire())
+            PluginPrinterState::Error(e) => {
+                Self::Wire::Error(<String as AbiReturn>::into_wire(e.to_string()))
             },
-            PrinterState::Error(e) => Self::Wire::Error(e.to_string().as_wire()),
-            PrinterState::Busy => Self::Wire::Busy,
-            PrinterState::Aborted => Self::Wire::Aborted,
-            PrinterState::Finished { total_elapsed } => Self::Wire::Finished {
+            PluginPrinterState::Busy => Self::Wire::Busy,
+            PluginPrinterState::Aborted => Self::Wire::Aborted,
+            PluginPrinterState::Finished { total_elapsed } => Self::Wire::Finished {
                 total_elapsed: total_elapsed.as_wire(),
             },
         }
@@ -81,27 +70,57 @@ unsafe impl AbiArg for PrinterState {
 
     unsafe fn from_wire(wire: Self::Wire) -> Self {
         match wire {
-            AbiPrinterState::Idle => PrinterState::Idle,
-            AbiPrinterState::Printing(m) => PrinterState::Printing(
-                unsafe { <AbiPrintTaskMeta as AbiArg>::from_wire(m) }.to_meta(),
-            ),
-            AbiPrinterState::Paused(m) => PrinterState::Printing(
-                unsafe { <AbiPrintTaskMeta as AbiArg>::from_wire(m) }.to_meta(),
-            ),
-            AbiPrinterState::Pausing(m) => PrinterState::Printing(
-                unsafe { <AbiPrintTaskMeta as AbiArg>::from_wire(m) }.to_meta(),
-            ),
-            AbiPrinterState::Resuming(m) => PrinterState::Printing(
-                unsafe { <AbiPrintTaskMeta as AbiArg>::from_wire(m) }.to_meta(),
-            ),
-            AbiPrinterState::Finished { total_elapsed } => PrinterState::Finished {
+            AbiPrinterState::Idle => PluginPrinterState::Idle,
+            AbiPrinterState::Printing(m) => PluginPrinterState::Printing(unsafe {
+                <PluginPrintTaskMeta as AbiArg>::from_wire(m)
+            }),
+            AbiPrinterState::Paused(m) => {
+                PluginPrinterState::Paused(unsafe { <PluginPrintTaskMeta as AbiArg>::from_wire(m) })
+            },
+            AbiPrinterState::Pausing(m) => PluginPrinterState::Pausing(unsafe {
+                <PluginPrintTaskMeta as AbiArg>::from_wire(m)
+            }),
+            AbiPrinterState::Resuming(m) => PluginPrinterState::Resuming(unsafe {
+                <PluginPrintTaskMeta as AbiArg>::from_wire(m)
+            }),
+            AbiPrinterState::Finished { total_elapsed } => PluginPrinterState::Finished {
                 total_elapsed: unsafe { <Duration as AbiArg>::from_wire(total_elapsed) },
             },
-            AbiPrinterState::Aborted => PrinterState::Aborted,
-            AbiPrinterState::Busy => PrinterState::Busy,
-            AbiPrinterState::Error(e) => PrinterState::Error(PrintingError::new(unsafe {
-                <String as AbiArg>::from_wire(e)
+            AbiPrinterState::Aborted => PluginPrinterState::Aborted,
+            AbiPrinterState::Busy => PluginPrinterState::Busy,
+            AbiPrinterState::Error(e) => PluginPrinterState::Error(PrintingError::new(unsafe {
+                <String as AbiReturn>::from_wire(e)
             })),
+        }
+    }
+}
+
+impl From<PrintingTaskMeta> for PluginPrintTaskMeta {
+    fn from(st: PrintingTaskMeta) -> Self {
+        Self {
+            printing_layer: st.printing_layer as u64,
+            current_ir_index: st.current_ir_index as u64,
+            current_ir_elapsed: st.current_ir_elapsed,
+            total_elapsed: st.total_elapsed,
+            model: st.model.into(),
+        }
+    }
+}
+
+impl From<PrinterState> for PluginPrinterState {
+    fn from(st: PrinterState) -> Self {
+        match st {
+            PrinterState::Idle => PluginPrinterState::Idle,
+            PrinterState::Printing(m) => PluginPrinterState::Printing(m.into()),
+            PrinterState::Paused(m) => PluginPrinterState::Paused(m.into()),
+            PrinterState::Pausing(m) => PluginPrinterState::Pausing(m.into()),
+            PrinterState::Resuming(m) => PluginPrinterState::Resuming(m.into()),
+            PrinterState::Error(e) => PluginPrinterState::Error(e),
+            PrinterState::Busy => PluginPrinterState::Busy,
+            PrinterState::Aborted => PluginPrinterState::Aborted,
+            PrinterState::Finished { total_elapsed } => {
+                PluginPrinterState::Finished { total_elapsed }
+            },
         }
     }
 }

@@ -1,6 +1,5 @@
-use crate::abi_types::error::PluginError;
+use crate::abi_types::{error::PluginError, state::PluginPrinterState};
 use anyhow::Result;
-use msla_core::types::printer_manager::PrinterState;
 use msla_plugin_macro::{AbiReturn, plugin_feat_internal};
 use serde::Deserialize;
 use std::path::PathBuf;
@@ -45,7 +44,7 @@ pub trait PluginLCDAdapter {
 #[plugin_feat_internal(state)]
 pub trait PluginStateLifecycle {
     /// Called whenever the global printer state changes
-    fn poll_state(&mut self, state: PrinterState);
+    fn poll_state(&mut self, state: PluginPrinterState);
 
     /// The host periodically calls this method to retrieve new commands
     /// The plugin must return the vector of commands accumulated between calls to get_command
