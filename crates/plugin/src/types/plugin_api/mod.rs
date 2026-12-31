@@ -1,4 +1,6 @@
-use crate::abi_types::{error::PluginError, state::PluginPrinterState};
+use crate::abi_types::{
+    error::PluginError, printer_command::PluginPrinterCommand, state::PluginPrinterState,
+};
 use anyhow::Result;
 use msla_plugin_macro::{AbiReturn, plugin_feat_internal};
 use serde::Deserialize;
@@ -46,9 +48,7 @@ pub trait PluginStateLifecycle {
     /// Called whenever the global printer state changes
     fn poll_state(&mut self, state: PluginPrinterState);
 
-    /// The host periodically calls this method to retrieve new commands
-    /// The plugin must return the vector of commands accumulated between calls to get_command
-    /// Note that the plugin must clear its internal vector itself after sending
-    /// since the host system does not check for duplicate commands, which can cause repeated triggering
-    fn get_command(&mut self) -> Vec<()>;
+    /// Return pending commands in order, draining the queue to avoid duplicate execution.
+    /// Return an empty vector if there are no new commands.
+    fn get_command(&mut self) -> Vec<PluginPrinterCommand>;
 }

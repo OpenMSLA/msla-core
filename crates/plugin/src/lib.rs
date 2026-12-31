@@ -137,6 +137,17 @@ impl PluginHost {
                     state_iface.poll_state_all(state.into()).await;
                 }
 
+                for (id, result) in state_iface.get_command_all().await {
+                    if let Ok(commands) = result {
+                        for command in commands {
+                            if let Err(e) = command_sender.send(command.into()).await {
+                                error!("Error while sending command from plugin {id}: {e}");
+                                break;
+                            }
+                        }
+                    }
+                }
+
                 sleep(Duration::from_secs(1)).await;
             }
         });

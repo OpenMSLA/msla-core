@@ -10,6 +10,7 @@ use std::{
 /// Command for controlling printer manager
 pub enum PrinterCommand {
     StartPrint(Arc<Model>),
+    LoadAndStart(PathBuf),
     Pause,
     Resume,
     Abort,
