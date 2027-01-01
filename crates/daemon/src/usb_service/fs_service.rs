@@ -1,6 +1,9 @@
-use crate::uart::packet::UARTPacket;
+use crate::{
+    model_loader::{get_supported_file_extensions_mapping, load_model_wrapper},
+    uart::packet::UARTPacket,
+};
 use anyhow::{Result, anyhow};
-use msla_core::{SUPPORTED_FILE_EXTENSIONS, model_parser::load_model, types::model::Model};
+use msla_core::types::model::Model;
 use std::{
     collections::{HashMap, HashSet},
     path::PathBuf,
@@ -103,7 +106,8 @@ impl UsbFilesystem {
 
             if file_type.is_file()
                 && !path.extension().is_some_and(|ext| {
-                    SUPPORTED_FILE_EXTENSIONS.contains(&ext.to_string_lossy().as_ref())
+                    get_supported_file_extensions_mapping()
+                        .contains_key(ext.to_string_lossy().as_ref())
                 })
             {
                 continue;
@@ -156,7 +160,7 @@ impl UsbFilesystem {
             .path
             .clone();
 
-        let model = load_model(model_file).await?;
+        let model = load_model_wrapper(model_file).await?;
 
         // Save loaded model into cache
         self.cached_model = Some((file_id, model.clone()));

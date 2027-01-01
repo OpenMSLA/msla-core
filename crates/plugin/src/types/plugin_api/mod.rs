@@ -69,6 +69,11 @@ pub trait PluginModelLoader {
     /// host will try to call next plugin associated with this extension
     fn get_acceptable_extensions(&self) -> Vec<String>;
 
+    /// Request for parsing a model
+    ///
+    /// model_path – Path to the locally placed model
+    /// working_dir_path – Path to the dir where all temporal resources should be saved (e.g. layer images)
+    /// working_dir_path is a temporal dir, managed by daemon.
     fn parse_model(
         &mut self,
         model_path: PathBuf,

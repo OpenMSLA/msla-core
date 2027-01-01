@@ -1,9 +1,12 @@
 use anyhow::Result;
-use msla_core::{SUPPORTED_FILE_EXTENSIONS, config};
+use msla_core::config;
 use tokio::net::UdpSocket;
 use tracing::{debug, error, info};
 
-use crate::broadcast::data_writer::DataWriter;
+use crate::{
+    broadcast::data_writer::DataWriter,
+    model_loader::get_supported_file_extensions_mapping,
+};
 mod data_writer;
 
 /// Start broadcast listener
@@ -75,10 +78,14 @@ fn discovery_reply(machine_name: &str, hardware_id: &str) -> DataWriter {
     reply.write_string(machine_name);
     reply.write_string(env!("CARGO_PKG_VERSION"));
     reply.write_string(hardware_id);
-    reply.write_u8(SUPPORTED_FILE_EXTENSIONS.len() as u8);
-    for extension in SUPPORTED_FILE_EXTENSIONS {
+
+    let mut extensions: Vec<_> = get_supported_file_extensions_mapping().keys().collect();
+    extensions.sort_unstable();
+    reply.write_u8(extensions.len() as u8);
+    for extension in extensions {
         reply.write_string(extension);
     }
+
     reply
 }
 
@@ -93,7 +100,7 @@ mod tests {
             &b"\xaa\x55\x02\x05bench"[..],
             &[version.len() as u8],
             version.as_bytes(),
-            b"\x00\x02\x03zip\x06photon",
+            b"\x00\x02\x06photon\x03zip",
         ]
         .concat();
         assert_eq!(discovery_reply("bench", "").send(), expected);

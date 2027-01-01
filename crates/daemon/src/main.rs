@@ -1,5 +1,6 @@
 mod broadcast;
 mod control_display;
+pub mod model_loader;
 mod peripheral;
 mod printer_manager;
 mod rest;
@@ -10,7 +11,7 @@ mod usb_service;
 use std::{
     net::{Ipv4Addr, SocketAddrV4},
     str::FromStr,
-    sync::Arc,
+    sync::{Arc, OnceLock},
 };
 
 use anyhow::Result;
@@ -31,6 +32,7 @@ use tracing::{Level, error, info};
 use crate::{
     broadcast::start_broadcast,
     control_display::spawn_control_display_thread,
+    model_loader::fulfill_extension_mapping,
     peripheral::PeripheralController,
     printer_manager::PrinterManager,
     rest::build_rest_api,
@@ -41,6 +43,12 @@ use crate::{
 
 /// Daemon runtime-available dynamic config
 pub static RUNTIME_CONFIG: DynConfig<DaemonDynConfigType> = DynConfig::new("msla_daemon_config");
+pub static PLUGIN_HOST: OnceLock<PluginHost> = OnceLock::new();
+
+/// Returns the initialized global plugin host, panicking if it has not yet been initialized.
+pub fn get_plugin_host() -> &'static PluginHost {
+    PLUGIN_HOST.get().expect("Plugin host not yet inited")
+}
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -72,6 +80,11 @@ async fn main() -> Result<()> {
     // Load and init plugins
     let plugin_host = PluginHost::load(&config.plugins.path).await?;
     plugin_host.start_async_state_thread(command_tx.clone(), state_rx.clone());
+
+    // Returns error only when already init
+    // that case is unreachable
+    let _ = PLUGIN_HOST.set(plugin_host);
+    fulfill_extension_mapping().await;
 
     // Create peripheral controller - a bridge between high-level code
     // and middle- and low-level protocol
@@ -135,12 +148,7 @@ async fn main() -> Result<()> {
     });
 
     // Create printer manager instance and run it
-    let mut printer = PrinterManager::new(
-        command_rx,
-        state_tx,
-        peripheral_controller,
-        plugin_host.clone(),
-    );
+    let mut printer = PrinterManager::new(command_rx, state_tx, peripheral_controller);
 
     tokio::select! {
         r = printer.run() => if let Err(e) = r { error!("{e}") },
