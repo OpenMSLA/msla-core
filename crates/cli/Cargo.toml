@@ -22,8 +22,8 @@ tracing-subscriber = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 tempfile = { workspace = true }
-colored = "3.0.0"
-if-addrs = "0.15.0"
+colored = { workspace = true }
+if-addrs = "0.16.0"
 dialoguer = "0.12.0"
 tokio-retry = "0.3.2"
 notify-rust = "4.18.0"

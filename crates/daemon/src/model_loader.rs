@@ -37,12 +37,10 @@ pub async fn fulfill_extension_mapping() {
     }
 
     if PLUGIN_HOST.get().is_none() {
-        let _ = SUPPORTED_FILE_EXTENSIONS_MAPPING.set(ext_map);
         return;
     }
 
     let Some(iface) = get_plugin_host().interface::<ModelLoader>() else {
-        let _ = SUPPORTED_FILE_EXTENSIONS_MAPPING.set(ext_map);
         return;
     };
 
@@ -111,7 +109,7 @@ pub async fn load_model_with_ext_wrapper(
     };
 
     for plugin_id in loaders {
-        info!("Trying to load model \"{ext}\" via {plugin_id}");
+        info!("Trying to load model \".{ext}\" via {plugin_id}");
 
         let working_dir = tempdir()?;
         match iface
@@ -121,7 +119,7 @@ pub async fn load_model_with_ext_wrapper(
             Ok(Ok(m)) => {
                 info!("Model loaded via {plugin_id}");
                 return Ok(Arc::new(Model::new(
-                    m.ir,
+                    m.ir.into_iter().map(|ir| ir.as_timed_ir()).collect(),
                     m.model_meta,
                     Arc::new(working_dir),
                     m.model_preview,

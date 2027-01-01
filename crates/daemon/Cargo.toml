@@ -26,6 +26,7 @@ regex = "1.13.1"
 local-ip-address = "0.6.13"
 deunicode = "1.6.2"
 mid = "5.0"
+colored = {workspace = true}
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["test-util"] }

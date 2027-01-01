@@ -2,18 +2,18 @@ use crate::abi_types::abi_arg::AbiReturn;
 use msla_core::types::{
     model::{
         GlobalPrintingMeta,
-        ir::{PrintingIR, TimedIR, ZMoving},
+        ir::{PrintingIR, ZMoving},
     },
     peripheral::StepperPositioning,
 };
 use msla_plugin_macro::AbiReturn;
 use std::{path::PathBuf, time::Duration};
 
-unsafe impl AbiReturn for TimedIR {
+unsafe impl AbiReturn for PrintingIR {
     type Wire = PrintingIRAbi;
 
     fn into_wire(self) -> Self::Wire {
-        match self.ir {
+        match self {
             PrintingIR::Home => PrintingIRAbi::Home,
             PrintingIR::MoveZ(zmoving) => PrintingIRAbi::MoveZ {
                 pos: zmoving.pos,
@@ -68,7 +68,6 @@ unsafe impl AbiReturn for TimedIR {
                 PrintingIR::ForceErr(unsafe { <String as AbiReturn>::from_wire(e) })
             },
         }
-        .as_timed_ir()
     }
 }
 
@@ -135,7 +134,7 @@ unsafe impl AbiReturn for GlobalPrintingMeta {
 
 #[derive(AbiReturn)]
 pub struct PluginParsedModel {
-    pub ir: Vec<TimedIR>,
+    pub ir: Vec<PrintingIR>,
     pub model_meta: GlobalPrintingMeta,
     pub model_preview: Option<PathBuf>,
 }

@@ -4,6 +4,7 @@ pub mod model_loader;
 mod peripheral;
 mod printer_manager;
 mod rest;
+mod start_art;
 mod sys_fan;
 mod uart;
 mod usb_service;
@@ -36,6 +37,7 @@ use crate::{
     peripheral::PeripheralController,
     printer_manager::PrinterManager,
     rest::build_rest_api,
+    start_art::print_start_art,
     sys_fan::start_fan,
     uart::Uart,
     usb_service::{fs_service::UsbFilesystem, start_usb_service},
@@ -43,6 +45,7 @@ use crate::{
 
 /// Daemon runtime-available dynamic config
 pub static RUNTIME_CONFIG: DynConfig<DaemonDynConfigType> = DynConfig::new("msla_daemon_config");
+/// Global plugin host
 pub static PLUGIN_HOST: OnceLock<PluginHost> = OnceLock::new();
 
 /// Returns the initialized global plugin host, panicking if it has not yet been initialized.
@@ -52,6 +55,8 @@ pub fn get_plugin_host() -> &'static PluginHost {
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    print_start_art();
+
     RUNTIME_CONFIG.init_config().await?;
 
     // Set up logger

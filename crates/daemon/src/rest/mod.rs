@@ -28,6 +28,10 @@ pub fn build_rest_api(
     });
     let app = move || {
         App::new()
+            .app_data(
+                actix_multipart::form::MultipartFormConfig::default()
+                    .total_limit(100 * 1024 * 1024),
+            )
             .app_data(app_state.clone())
             .service(get_status)
             .service(abort_print)
