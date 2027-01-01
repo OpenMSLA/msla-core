@@ -29,6 +29,7 @@ pub async fn load_model_with_ext(
     Ok(match ext {
         "zip" => load_zip_model(p).await?,
         "photon" => load_photon_model(p).await?,
-        _ => anyhow::bail!("Invalid file ext"),
+
+        _ => anyhow::bail!("Unknown file ext"),
     })
 }

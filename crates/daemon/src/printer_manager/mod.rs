@@ -2,19 +2,16 @@ pub mod printer_task;
 
 use crate::{
     RUNTIME_CONFIG,
+    model_loader::load_model_wrapper,
     peripheral::PeripheralController,
     printer_manager::printer_task::PrinterTask,
 };
 use anyhow::Result;
-use msla_core::{
-    model_parser::load_model,
-    types::{
-        model::Model,
-        peripheral::StepperPositioning,
-        printer_manager::{PrinterCommand, PrinterState, PrinterTaskCommand, PrintingError},
-    },
+use msla_core::types::{
+    model::Model,
+    peripheral::StepperPositioning,
+    printer_manager::{PrinterCommand, PrinterState, PrinterTaskCommand, PrintingError},
 };
-use msla_plugin_system::PluginHost;
 use std::sync::Arc;
 use tokio::{
     sync::{
@@ -43,7 +40,6 @@ pub struct PrinterManager {
     print_task_aborter: Option<oneshot::Sender<()>>,
 
     peripheral_controller: PeripheralController,
-    plugin_host: PluginHost,
 }
 
 impl PrinterManager {
@@ -52,14 +48,12 @@ impl PrinterManager {
         receiver: Receiver<PrinterCommand>,
         transmitter: WatchSender<PrinterState>,
         per: PeripheralController,
-        plugin_host: PluginHost,
     ) -> Self {
         Self {
             state: PrinterState::Idle,
             command_receiver: receiver,
             state_transmitter: transmitter,
             peripheral_controller: per,
-            plugin_host,
 
             print_task_command_transmitter: None,
             print_task_state_receiver: None,
@@ -77,8 +71,8 @@ impl PrinterManager {
             tokio::select! {
                 Some(command) = self.command_receiver.recv() => {
                     match command {
-                        PrinterCommand::LoadAndStart(path) => {
-                            match load_model(path).await {
+                        PrinterCommand::LoadAndStart(path) if !self.state.is_busy() => {
+                            match load_model_wrapper(path).await {
                                 Ok(model) => {
                                     if let Err(e) = self.start_print(model).await {
                                         error!("Cannot start print: {e}");
@@ -202,9 +196,8 @@ impl PrinterManager {
         self.print_task_aborter = Some(abort_tx);
 
         let per = self.peripheral_controller.clone();
-        let plugin_host = self.plugin_host.clone();
 
-        let mut task = PrinterTask::new(state_tx, model, per, plugin_host).await?;
+        let mut task = PrinterTask::new(state_tx, model, per).await?;
         self.print_task_handle = Some(tokio::spawn(async move {
             task.run(command_rx, abort_rx).await;
         }));

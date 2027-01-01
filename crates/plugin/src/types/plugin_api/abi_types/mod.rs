@@ -4,6 +4,7 @@ pub mod abi_arg;
 pub mod error;
 pub mod model;
 pub mod option;
+pub mod parser_model;
 pub mod printer_command;
 pub mod result;
 pub mod state;
