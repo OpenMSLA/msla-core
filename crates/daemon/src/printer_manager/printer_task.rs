@@ -205,7 +205,6 @@ impl PrinterTask {
 
             PrintingIR::ShowImage(path_buf) => {
                 self.display_layer(path_buf).await?;
-                self.current_layer += 1;
             },
 
             PrintingIR::RequestLayer {
@@ -274,7 +273,7 @@ impl PrinterTask {
     }
 
     /// Displays the current layer image through the LCD adapter and propagates adapter or image display errors.
-    async fn display_layer(&self, path: PathBuf) -> Result<(), PrintingError> {
+    async fn display_layer(&mut self, path: PathBuf) -> Result<(), PrintingError> {
         let mut iface = get_plugin_host()
             .interface::<LCDAdapter>()
             .ok_or(PrintingError::new("LCD Adapter not available"))?;
@@ -291,7 +290,7 @@ impl PrinterTask {
                     PrintingError::new(format!("Cannot display image with {plugin_name}: {e}"))
                 })?;
         }
-
+        self.current_layer += 1;
         Ok(())
     }
 
