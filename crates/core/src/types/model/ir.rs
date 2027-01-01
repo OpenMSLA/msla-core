@@ -9,6 +9,7 @@ pub enum PrintingIR {
     TurnUV(bool),
 
     ShowImage(PathBuf),
+    RequestLayer { plugin_id: String, layer_id: u32 },
     Wait(Duration),
 
     DisableSteppers,
@@ -74,6 +75,10 @@ impl fmt::Display for PrintingIR {
                     .map(OsStr::to_string_lossy)
                     .unwrap_or(Cow::Borrowed("<unknown>"))
             ),
+            PrintingIR::RequestLayer {
+                plugin_id: _,
+                layer_id,
+            } => write!(f, "request layer {}", layer_id),
             PrintingIR::Wait(duration) => write!(f, "waiting {:?}", duration),
             PrintingIR::DisableSteppers => write!(f, "disabling stepper"),
             PrintingIR::EnableSteppers => write!(f, "enabling stepper"),
@@ -124,7 +129,11 @@ impl TimedIR {
             | PrintingIR::EnableSteppers
             | PrintingIR::DisableSteppers
             | PrintingIR::SetStepperCurrent(_)
-            | PrintingIR::ShowImage(_) => Duration::from_millis(200),
+            | PrintingIR::ShowImage(_)
+            | PrintingIR::RequestLayer {
+                plugin_id: _,
+                layer_id: _,
+            } => Duration::from_millis(200),
 
             PrintingIR::ForceErr(_) => Duration::ZERO,
         }

@@ -79,4 +79,11 @@ pub trait PluginModelLoader {
         model_path: PathBuf,
         working_dir_path: PathBuf,
     ) -> Result<PluginParsedModel, PluginError>;
+
+    /// Get path to the requested layer image if needed
+    fn extract_layer_image(
+        &mut self,
+        working_dir_path: PathBuf,
+        layer_id: u32,
+    ) -> Result<PathBuf, PluginError>;
 }

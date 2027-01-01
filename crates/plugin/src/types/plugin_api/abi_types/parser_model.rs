@@ -28,6 +28,13 @@ unsafe impl AbiReturn for PrintingIR {
             PrintingIR::ShowImage(path_buf) => {
                 PrintingIRAbi::ShowImage(<PathBuf as AbiReturn>::into_wire(path_buf))
             },
+            PrintingIR::RequestLayer {
+                plugin_id,
+                layer_id,
+            } => PrintingIRAbi::RequestLayer {
+                plugin_id: plugin_id.into_wire(),
+                layer_id,
+            },
             PrintingIR::Wait(duration) => {
                 PrintingIRAbi::Wait(<Duration as AbiReturn>::into_wire(duration))
             },
@@ -58,6 +65,13 @@ unsafe impl AbiReturn for PrintingIR {
             PrintingIRAbi::ShowImage(p) => {
                 PrintingIR::ShowImage(unsafe { <PathBuf as AbiReturn>::from_wire(p) })
             },
+            PrintingIRAbi::RequestLayer {
+                plugin_id,
+                layer_id,
+            } => PrintingIR::RequestLayer {
+                plugin_id: unsafe { <String as AbiReturn>::from_wire(plugin_id) },
+                layer_id,
+            },
             PrintingIRAbi::Wait(t) => {
                 PrintingIR::Wait(unsafe { <Duration as AbiReturn>::from_wire(t) })
             },
@@ -81,6 +95,10 @@ pub enum PrintingIRAbi {
     },
     TurnUV(bool),
     ShowImage(<PathBuf as AbiReturn>::Wire),
+    RequestLayer {
+        plugin_id: <String as AbiReturn>::Wire,
+        layer_id: u32,
+    },
     Wait(<Duration as AbiReturn>::Wire),
     DisableSteppers,
     EnableSteppers,

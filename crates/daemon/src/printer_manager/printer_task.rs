@@ -1,6 +1,6 @@
 use anyhow::{Result, anyhow};
-use msla_plugin_system::LCDAdapter;
-use std::{sync::Arc, time::Instant};
+use msla_plugin_system::{LCDAdapter, ModelLoader};
+use std::{path::PathBuf, sync::Arc, time::Instant};
 
 use crate::{RUNTIME_CONFIG, get_plugin_host, peripheral::PeripheralController};
 use msla_core::{
@@ -204,28 +204,35 @@ impl PrinterTask {
             },
 
             PrintingIR::ShowImage(path_buf) => {
-                let mut iface = get_plugin_host()
-                    .interface::<LCDAdapter>()
-                    .ok_or(PrintingError::new("LCD Adapter not available"))?;
+                self.display_layer(path_buf).await?;
+                self.current_layer += 1;
+            },
 
-                for (plugin_name, result) in iface
-                    .display_image_all(self.printing_model.working_dir.path().join(path_buf))
+            PrintingIR::RequestLayer {
+                plugin_id,
+                layer_id,
+            } => {
+                debug!("Requesting layer {layer_id} from \"{plugin_id}\" plugin");
+
+                let mut iface =
+                    get_plugin_host()
+                        .interface::<ModelLoader>()
+                        .ok_or(PrintingError::new(
+                            "Cannot request model layer: No plugins that can handle this",
+                        ))?;
+
+                return match iface
+                    .extract_layer_image_single(
+                        &plugin_id,
+                        self.printing_model.working_dir.path().to_path_buf(),
+                        layer_id,
+                    )
                     .await
                 {
-                    result
-                        .map_err(|e| {
-                            PrintingError::new(format!(
-                                "Cannot display image with {plugin_name}: {e}"
-                            ))
-                        })?
-                        .map_err(|e| {
-                            PrintingError::new(format!(
-                                "Cannot display image with {plugin_name}: {e}"
-                            ))
-                        })?;
-                }
-
-                self.current_layer += 1;
+                    Ok(Ok(l)) => self.display_layer(l).await,
+                    Ok(Err(e)) => Err(PrintingError::new(format!("Plugin error: {e}"))),
+                    Err(e) => Err(PrintingError::new(format!("Cannot call plugin: {e}"))),
+                };
             },
 
             PrintingIR::Wait(duration) => {
@@ -261,6 +268,28 @@ impl PrinterTask {
                 debug!("Called force error: {e}");
                 return Err(PrintingError::new(e));
             },
+        }
+
+        Ok(())
+    }
+
+    /// Displays the current layer image through the LCD adapter and propagates adapter or image display errors.
+    async fn display_layer(&self, path: PathBuf) -> Result<(), PrintingError> {
+        let mut iface = get_plugin_host()
+            .interface::<LCDAdapter>()
+            .ok_or(PrintingError::new("LCD Adapter not available"))?;
+
+        for (plugin_name, result) in iface
+            .display_image_all(self.printing_model.working_dir.path().join(path))
+            .await
+        {
+            result
+                .map_err(|e| {
+                    PrintingError::new(format!("Cannot display image with {plugin_name}: {e}"))
+                })?
+                .map_err(|e| {
+                    PrintingError::new(format!("Cannot display image with {plugin_name}: {e}"))
+                })?;
         }
 
         Ok(())
