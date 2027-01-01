@@ -1,15 +1,14 @@
 use actix_multipart::form::{MultipartForm, tempfile::TempFile};
 use actix_web::{HttpResponse, Responder, post, web};
-use msla_core::{
-    model_parser::load_model_with_ext,
-    types::{
-        printer_manager::{PrinterCommand, PrinterState},
-        rest::RESTPrinterState,
-    },
+use msla_core::types::{
+    printer_manager::{PrinterCommand, PrinterState},
+    rest::RESTPrinterState,
 };
 use serde::Deserialize;
 use serde_json::json;
 use validator::Validate;
+
+use crate::model_loader::load_model_with_ext_wrapper;
 
 #[post("/abort")]
 pub async fn abort_print(state: web::Data<RESTPrinterState>) -> impl Responder {
@@ -49,7 +48,7 @@ pub async fn start_print(
         return HttpResponse::BadRequest().json(json!({"message": "Cannot determine model type"}));
     };
 
-    let model = match load_model_with_ext(file, ext).await {
+    let model = match load_model_with_ext_wrapper(file, ext).await {
         Ok(m) => m,
         Err(e) => {
             return HttpResponse::BadRequest().json(json!({"message": format!("{}", e)}));

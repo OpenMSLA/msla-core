@@ -49,6 +49,13 @@ impl PrintingIR {
             estimated_remaining: Duration::default(),
         }
     }
+
+    pub fn as_timed_ir(self) -> TimedIR {
+        TimedIR {
+            ir: self,
+            estimated_remaining: Duration::default(),
+        }
+    }
 }
 
 impl fmt::Display for PrintingIR {

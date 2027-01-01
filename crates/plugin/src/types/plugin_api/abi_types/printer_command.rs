@@ -62,7 +62,7 @@ impl From<PluginPrinterCommand> for PrinterCommand {
     fn from(value: PluginPrinterCommand) -> Self {
         match value {
             PluginPrinterCommand::LoadAndStart(path_buf) => PrinterCommand::LoadAndStart(path_buf),
-            PluginPrinterCommand::Pause => PrinterCommand::Resume,
+            PluginPrinterCommand::Pause => PrinterCommand::Pause,
             PluginPrinterCommand::Resume => PrinterCommand::Resume,
             PluginPrinterCommand::Abort => PrinterCommand::Abort,
             PluginPrinterCommand::Home => PrinterCommand::Home,

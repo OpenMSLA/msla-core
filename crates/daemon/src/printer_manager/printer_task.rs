@@ -1,8 +1,8 @@
 use anyhow::{Result, anyhow};
-use msla_plugin_system::{LCDAdapter, PluginHost};
+use msla_plugin_system::LCDAdapter;
 use std::{sync::Arc, time::Instant};
 
-use crate::{RUNTIME_CONFIG, peripheral::PeripheralController};
+use crate::{RUNTIME_CONFIG, get_plugin_host, peripheral::PeripheralController};
 use msla_core::{
     config,
     types::{
@@ -34,7 +34,6 @@ pub struct PrinterTask {
     state_sender: Sender<PrinterState>,
 
     peripheral_controller: PeripheralController,
-    plugin_host: PluginHost,
 
     z_level_offset: f64,
 
@@ -50,7 +49,6 @@ impl PrinterTask {
         state_sender: Sender<PrinterState>,
         printing_model: Arc<Model>,
         peripheral_controller: PeripheralController,
-        plugin_host: PluginHost,
     ) -> Result<Self> {
         let z_offset = RUNTIME_CONFIG
             .config()?
@@ -63,7 +61,6 @@ impl PrinterTask {
             state_sender,
             printing_model,
             peripheral_controller,
-            plugin_host,
             state: PrinterState::Idle,
             current_layer: 0,
             current_ir_index: 0,
@@ -207,8 +204,7 @@ impl PrinterTask {
             },
 
             PrintingIR::ShowImage(path_buf) => {
-                let mut iface = self
-                    .plugin_host
+                let mut iface = get_plugin_host()
                     .interface::<LCDAdapter>()
                     .ok_or(PrintingError::new("LCD Adapter not available"))?;
 
